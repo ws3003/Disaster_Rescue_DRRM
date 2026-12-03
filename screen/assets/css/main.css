@@ -2,6 +2,7 @@
    深色高不透明面板 · 细蓝描边 · 语义状态色 · 统一字号层级
    纯样式调整：不改变任何数据/接口/交互逻辑。 */
 :root {
+  color-scheme: dark;
   /* 背景 */
   --bg-page: #05070d;
   --bg-deep: #0a1020;
@@ -135,10 +136,24 @@ body {
   font-size: var(--fs-label);
 }
 
-/* ---------- 细滚动条（加宽、高对比） ---------- */
-.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: rgba(96, 150, 255, 0.45); border-radius: 3px; }
-.scroll-thin::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); border-radius: 3px; }
+/* ---------- 滚动条（全站深蓝配色，去除 Windows 默认白色滑条） ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(96, 150, 255, 0.32) rgba(8, 14, 28, 0.55);
+}
+*::-webkit-scrollbar { width: 7px; height: 7px; }
+*::-webkit-scrollbar-thumb { background: rgba(96, 150, 255, 0.32); border-radius: 4px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(96, 150, 255, 0.55); }
+*::-webkit-scrollbar-track { background: rgba(8, 14, 28, 0.55); border-radius: 4px; }
+*::-webkit-scrollbar-corner { background: transparent; }
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(96, 150, 255, 0.32) rgba(8, 14, 28, 0.55);
+}
+.scroll-thin::-webkit-scrollbar { width: 7px; height: 7px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: rgba(96, 150, 255, 0.32); border-radius: 4px; }
+.scroll-thin::-webkit-scrollbar-thumb:hover { background: rgba(96, 150, 255, 0.55); }
+.scroll-thin::-webkit-scrollbar-track { background: rgba(8, 14, 28, 0.55); border-radius: 4px; }
 
 /* ---------- 状态徽章（语义色：红/琥珀/蓝/青绿，不高亮闪烁） ---------- */
 .sev-chip {

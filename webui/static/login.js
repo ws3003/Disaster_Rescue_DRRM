@@ -1,4 +1,4 @@
-/* D4 登录页（静态页公开；登录成功后签发 HttpOnly cookie 并跳转首页）。 */
+/* D4 登录页（静态页公开；登录成功后签发 HttpOnly cookie 并直接进入新大屏 /screen-v2/）。 */
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -20,7 +20,8 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.ok) {
-        location.href = "/";
+        // 直接进入新大屏（旧 WebUI 首页仍可通过 / 手动访问）
+        location.href = "/screen-v2/";
         return;
       }
       msg.textContent = d.error || ("登录失败 HTTP " + r.status);

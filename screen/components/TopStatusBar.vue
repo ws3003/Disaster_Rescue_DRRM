@@ -129,4 +129,15 @@ const toggleFull = () => {
   cursor: pointer;
 }
 .fs-btn:hover { color: var(--text-strong); border-color: var(--info); }
+
+/* 窄窗口（笔记本/小屏）：收紧标题与状态徽标，避免顶栏换行把主内容顶下去 */
+@media (max-width: 1679px) {
+  .top-bar { gap: 10px; padding: 7px 12px; }
+  .tb-title { font-size: 20px; letter-spacing: 0.5px; white-space: nowrap; }
+  .tb-sub { display: none; }
+  .tb-chips { gap: 6px; flex-wrap: nowrap; }
+  .chip { padding: 3px 8px; font-size: 12.5px; gap: 4px; }
+  .chip-dot { width: 6px; height: 6px; }
+  .clock { font-size: 16px; }
+}
 </style>
