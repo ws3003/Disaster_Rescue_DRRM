@@ -1,0 +1,12 @@
+{
+  "name": "drrm-webui-frontend-tests",
+  "private": true,
+  "description": "DRRM webui 前端 JS 回归测试（node --test，DOM/fetch 桩，不跑浏览器）",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

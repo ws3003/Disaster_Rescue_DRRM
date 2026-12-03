@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM WebUI · 登录</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/dv-native/dv-native.css">
+</head>
+<body>
+  <main class="login-wrap">
+    <form class="login-card" id="loginForm" data-dv-frame>
+      <div class="login-brand"><span class="logo">DRRM</span></div>
+      <h1>DRRM WebUI</h1>
+      <p class="login-sub">灾害场景智能救援排序 · 局域网本地工具</p>
+      <input type="password" id="password" placeholder="输入访问密码"
+             autocomplete="current-password" required>
+      <button type="submit">登 录</button>
+      <p id="loginMsg" class="login-msg"></p>
+      <p class="login-hint">访问密码由服务端配置（环境变量 <code>WEBUI_PASSWORD</code>），未设置时打印在服务启动日志中。</p>
+    </form>
+  </main>
+  <script src="/static/vendor/dv-native/dv-native.js"></script>
+  <script src="/static/login.js"></script>
+</body>
+</html>

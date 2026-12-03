@@ -8,10 +8,13 @@ let curWindow = "1h";
 let samplePeriod = 10;          // 秒
 let thresholds = { temperature_threshold: 40, level2_threshold: 50 };
 let timer = null;
+let dhtConfigured = false;      // edge.yaml sensor.dht11_pin 已接线（由 /api/sensor 返回）
+let showThr = true;             // 阈值虚线显隐开关（顶栏「阈值线 开/关」）
+let currentItems = [];          // 最近一次读数，供阈值开关即时重绘
 
 async function apiGet(url) {
   const r = await fetch(url, { cache: "no-store" });
-  if (r.status === 401) { location.href = "/login.html"; throw new Error("未登录"); }
+  if (r.status === 401) { DRRM.onUnauthorized(); throw new Error("未登录"); }
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
@@ -25,29 +28,32 @@ function fullOption(seriesData) {
   // 湿度数据存在才上湿度副轴/图例/绿线；当前 DS18B20 只出温度时隐藏空轴，避免误以为故障
   const hasHum = (seriesData.hum || []).length > 0;
   const markLines = [];
-  markLines.push({ yAxis: thresholds.temperature_threshold, name: "一级" });
-  if (thresholds.level2_threshold != null) {
-    markLines.push({ yAxis: thresholds.level2_threshold, name: "二级" });
+  if (showThr) {
+    markLines.push({ yAxis: thresholds.temperature_threshold, name: "一级" });
+    if (thresholds.level2_threshold != null) {
+      markLines.push({ yAxis: thresholds.level2_threshold, name: "二级" });
+    }
   }
   const yAxes = [
     {
       type: "value", name: "温度 °C", scale: true,
-      nameTextStyle: { color: "#8b949e" },
-      splitLine: { lineStyle: { color: "#21262d" } },
-      axisLabel: { color: "#8b949e" },
+      nameTextStyle: { color: "#9fb2c8" },
+      splitLine: { lineStyle: { color: "#26415f" } },
+      axisLabel: { color: "#9fb2c8" },
     },
   ];
   const series = [
     {
       name: "温度 °C", type: "line",
       showSymbol: false, connectNulls: true,
-      lineStyle: { width: 2, color: "#d29922" },
-      itemStyle: { color: "#d29922" },
+      lineStyle: { width: 2, color: "#fbbf24" },
+      itemStyle: { color: "#fbbf24" },
+      tooltip: { valueFormatter: (v) => (v == null ? "—" : Number(v).toFixed(1) + " °C") },
       markLine: {
         symbol: "none",
         silent: true,
-        label: { formatter: (p) => p.data.name + " " + p.data.yAxis, color: "#f85149", fontSize: 10 },
-        lineStyle: { type: "dashed", color: "#f85149" },
+        label: { formatter: (p) => p.data.name + " " + p.data.yAxis, color: "#f87171", fontSize: 10 },
+        lineStyle: { type: "dashed", color: "#f87171" },
         data: markLines,
       },
       data: seriesData.temp,
@@ -56,15 +62,16 @@ function fullOption(seriesData) {
   if (hasHum) {
     yAxes.push({
       type: "value", name: "湿度 %", scale: true,
-      nameTextStyle: { color: "#8b949e" },
+      nameTextStyle: { color: "#9fb2c8" },
       splitLine: { show: false },
-      axisLabel: { color: "#8b949e" },
+      axisLabel: { color: "#9fb2c8" },
     });
     series.push({
       name: "湿度 %", type: "line", yAxisIndex: 1,
       showSymbol: false, connectNulls: true,
-      lineStyle: { width: 2, color: "#3fb950" },
-      itemStyle: { color: "#3fb950" },
+      lineStyle: { width: 2, color: "#38bdf8" },
+      itemStyle: { color: "#38bdf8" },
+      tooltip: { valueFormatter: (v) => (v == null ? "—" : Number(v).toFixed(0) + " %") },
       data: seriesData.hum,
     });
   }
@@ -72,20 +79,20 @@ function fullOption(seriesData) {
     backgroundColor: "transparent",
     tooltip: {
       trigger: "axis",
-      backgroundColor: "#161b22",
-      borderColor: "#21262d",
-      textStyle: { color: "#e6edf3" },
+      backgroundColor: "#10233c",
+      borderColor: "#26415f",
+      textStyle: { color: "#e8f1fb" },
     },
     legend: {
       data: hasHum ? ["温度 °C", "湿度 %"] : ["温度 °C"],
-      textStyle: { color: "#8b949e" },
+      textStyle: { color: "#9fb2c8" },
       top: 4,
     },
     grid: { left: 50, right: hasHum ? 56 : 16, top: 44, bottom: 34 },
     xAxis: {
       type: "time",
-      splitLine: { lineStyle: { color: "#21262d" } },
-      axisLabel: { color: "#8b949e" },
+      splitLine: { lineStyle: { color: "#26415f" } },
+      axisLabel: { color: "#9fb2c8" },
     },
     yAxis: yAxes,
     series,
@@ -112,9 +119,25 @@ function setSensorState(online, text) {
   chip.innerHTML = "状态 <span class='dot " + (online ? "on" : "off") + "'></span> " + text;
 }
 
+// 双传感器状态卡：ok=null 表示「未接入」（灰点），true/false 用绿/红点
+function setSensorChip(el, label, ok, text) {
+  if (!el) return;
+  el.innerHTML = label + '<span class="dot ' +
+    (ok == null ? "none" : ok ? "on" : "off") + '"></span> ' + text;
+}
+
 function setHumNote(visible) {
   const note = $("#humNote");
   if (note) note.style.display = visible ? "" : "none";
+}
+
+function renderSensorChips(tempOk, humOk) {
+  setSensorChip($("#chipDs18"), "DS18B20", tempOk, tempOk ? "在线" : "离线");
+  if (dhtConfigured) {
+    setSensorChip($("#chipDht"), "DHT11", humOk, humOk ? "在线" : "无湿度读数");
+  } else {
+    setSensorChip($("#chipDht"), "DHT11", null, "未接入");
+  }
 }
 
 function renderState(items) {
@@ -124,24 +147,27 @@ function renderState(items) {
     $("#curHum").textContent = "—（无湿度）";
     $("#curTs").textContent = "—";
     setSensorState(false, "无数据");
-    setHumNote(true);
+    renderSensorChips(false, false);
+    setHumNote(!dhtConfigured);
     return;
   }
   const t = latest.temperature;
   const h = latest.humidity;
   $("#curTemp").textContent = (t != null ? Number(t).toFixed(1) : "—") + " °C";
   $("#curHum").textContent = (h != null ? Number(h).toFixed(0) : "—") + (h != null ? " %" : "（无湿度）");
-  setHumNote(h == null);
   $("#curTs").textContent = latest.device_captured_at || "—";
   const dt = Date.parse(latest.device_captured_at);
   const staleMs = Math.max(samplePeriod * 5, 30) * 1000;
   const online = !isNaN(dt) && (Date.now() - dt) < staleMs;
   setSensorState(online, online ? "在线" : "离线");
+  setHumNote(!dhtConfigured && h == null);
+  renderSensorChips(t != null && online, h != null && online);
 }
 
 async function load() {
   const d = await apiGet("/api/readings?window=" + curWindow);
   const items = d.items || [];
+  currentItems = items;
   renderChart(items);
   renderState(items);
 }
@@ -161,6 +187,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
+  const thrBtn = document.getElementById("thrToggle");
+  if (thrBtn) {
+    thrBtn.addEventListener("click", () => {
+      showThr = !showThr;
+      thrBtn.classList.toggle("active", showThr);
+      thrBtn.textContent = showThr ? "阈值线 开" : "阈值线 关";
+      if (chart) chart.setOption(fullOption(buildSeries(currentItems)), true); // 只换线，不重载数据
+    });
+  }
+
   initChart();
   try {
     const s = await apiGet("/api/sensor");
@@ -170,6 +206,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (s.sample_period_seconds) samplePeriod = s.sample_period_seconds;
       if (s.temperature_threshold != null) thresholds.temperature_threshold = s.temperature_threshold;
       if (s.level2_threshold != null) thresholds.level2_threshold = s.level2_threshold;
+      if (s.dht11_pin) dhtConfigured = true;
     }
   } catch (err) {
     console.warn("sensor config:", err);

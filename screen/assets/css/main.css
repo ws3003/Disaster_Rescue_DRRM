@@ -1,0 +1,155 @@
+/* 灾害现场大屏 · 深蓝黑科技主题（纯视觉优化 v2）
+   深色高不透明面板 · 细蓝描边 · 语义状态色 · 统一字号层级
+   纯样式调整：不改变任何数据/接口/交互逻辑。 */
+:root {
+  /* 背景 */
+  --bg-page: #05070d;
+  --bg-deep: #0a1020;
+  --app-overlay: linear-gradient(rgba(4, 8, 18, 0.80), rgba(5, 10, 24, 0.88));
+
+  /* 面板 */
+  --panel-bg: linear-gradient(180deg, rgba(19, 29, 56, 0.97) 0%, rgba(8, 14, 30, 0.98) 100%);
+  --panel-border: 1px solid rgba(96, 150, 255, 0.28);
+  --panel-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+  --panel-radius: 6px;
+
+  /* 文字 */
+  --text-strong: #eaf2ff;
+  --text-body: #c8d6f2;
+  --text-label: #9db4de;
+  --text-muted: #8296c2;
+  --text-title1: #6eb2ff;
+  --text-value1: #a7d0ff;
+
+  /* 状态语义色 */
+  --ok: #37e0ae;
+  --warn: #ffbe55;
+  --danger: #ff6b7a;
+  --info: #5aa8ff;
+
+  /* 字号层级 */
+  --fs-h1: 26px;
+  --fs-title: 19px;
+  --fs-value-lg: 30px;
+  --fs-value: 26px;
+  --fs-body: 15px;
+  --fs-label: 14px;
+  --fs-small: 12.5px;
+}
+
+html,
+body,
+#__nuxt {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: linear-gradient(150deg, #05070d 0%, #0a1020 45%, #0d1a2e 100%);
+  color: var(--text-body);
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-size: var(--fs-body);
+}
+
+.app-screen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+}
+
+/* 背景地图压暗层（降低亮度和存在感，不干扰面板内容） */
+.app-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--app-overlay);
+  pointer-events: none;
+}
+
+.app-inner {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 50% 30%, transparent 55%, rgba(3, 6, 14, 0.55) 100%);
+}
+
+/* ---------- 面板：高不透明度深色底 + 细蓝框 ---------- */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+/* 面板左侧细强调条 */
+.panel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, rgba(110, 178, 255, 0.9), rgba(83, 145, 253, 0.12));
+  pointer-events: none;
+}
+
+/* ---------- 标题 / 数值 / 标签 ---------- */
+.title-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+  flex: none;
+}
+.title-bar__accent {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--text-title1), var(--text-title2));
+  flex: none;
+}
+.s-title {
+  color: var(--text-title1);
+  font-size: var(--fs-title);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.s-value {
+  color: var(--text-value1);
+  font-weight: 700;
+}
+.s-accent { color: var(--ok); }
+.s-label {
+  color: var(--text-label);
+  font-size: var(--fs-label);
+}
+
+/* ---------- 细滚动条（加宽、高对比） ---------- */
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: rgba(96, 150, 255, 0.45); border-radius: 3px; }
+.scroll-thin::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); border-radius: 3px; }
+
+/* ---------- 状态徽章（语义色：红/琥珀/蓝/青绿，不高亮闪烁） ---------- */
+.sev-chip {
+  padding: 2px 10px;
+  border-radius: 3px;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sev-high,
+.sev-critical { background: rgba(255, 107, 122, 0.16); color: #ff8a95; border: 1px solid rgba(255, 107, 122, 0.55); }
+.sev-warn { background: rgba(255, 190, 85, 0.13); color: #ffca7d; border: 1px solid rgba(255, 190, 85, 0.5); }
+.sev-mid { background: rgba(90, 168, 255, 0.13); color: #7fbcff; border: 1px solid rgba(90, 168, 255, 0.5); }
+.sev-ok { background: rgba(55, 224, 174, 0.12); color: #63e7c1; border: 1px solid rgba(55, 224, 174, 0.5); }

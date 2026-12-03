@@ -1,0 +1,310 @@
+/* DRRM WebUI · 作战大屏样式（DataV + ECharts 大屏展示）
+ * 服务两处：独立大屏页 /screen（body 内直接放 .drrm-screen）与
+ * 首页整页大屏（<div class="drrm-screen"> 嵌入 index.html）。
+ * 全部规则挂在 .drrm-screen 作用域下，不污染管理模式布局。 */
+
+:root {
+  --cyan: #2ae2ff;
+  --cyan-dim: #0ea5c8;
+  --green: #3ff0c0;
+  --amber: #ffc34d;
+  --red: #ff5b6e;
+  --blue: #4aa8ff;
+  --purple: #c06bff;
+  --line: #1d5fa8;
+  --txt: #d6ecff;
+  --txt-dim: #8fb6dd;
+  --font-num: "Consolas", "Menlo", "Liberation Mono", monospace;
+}
+
+/* 大屏容器：占满视口、深蓝渐变背景（独立页与首页嵌入共用） */
+.drrm-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 700px at 50% -12%, rgba(20, 90, 170, .30), transparent 62%),
+    radial-gradient(900px 640px at 100% 110%, rgba(24, 120, 190, .18), transparent 60%),
+    linear-gradient(180deg, #071830 0%, #0a1f42 58%, #06142e 100%);
+  color: var(--txt);
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 首页嵌入时默认隐藏，body.bigscreen 时显示（见 style.css 切换规则） */
+#bigscreenWrap { display: none; }
+body.bigscreen #bigscreenWrap { display: block; }
+
+#screenApp, #dv-full-screen-container {
+  width: 100%;
+  height: 100%;
+}
+
+/* 网格底纹（覆盖全屏、不挡交互） */
+.s-gridlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(42, 150, 255, .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(42, 150, 255, .06) 1px, transparent 1px);
+  background-size: 52px 52px;
+}
+
+.s-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------- 顶栏标题 ---------------- */
+.s-header {
+  position: relative;
+  flex: none;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+}
+.s-hdec { width: 500px; height: 62px; flex: none; }
+.s-hdec-r { transform: scaleX(-1); }
+.s-title-wrap { flex: 1; min-width: 0; text-align: center; }
+.s-title {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  color: #eaf6ff;
+  white-space: nowrap;
+  text-shadow: 0 0 18px rgba(42, 226, 255, .75), 0 0 42px rgba(42, 226, 255, .35);
+}
+.s-sub { margin-top: 4px; font-size: 14px; letter-spacing: 3px; color: var(--txt-dim); }
+.s-clock { flex: none; text-align: right; padding-left: 20px; }
+.s-clock-time {
+  font-family: var(--font-num);
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--cyan);
+  text-shadow: 0 0 12px rgba(42, 226, 255, .6);
+}
+.s-clock-date { display: block; margin-top: 2px; font-size: 13px; color: var(--txt-dim); letter-spacing: 1px; }
+
+/* ---------------- 主体三栏 ---------------- */
+.s-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 29fr 42fr 29fr;
+  gap: 18px;
+  padding: 0 26px;
+}
+.s-col { display: flex; flex-direction: column; gap: 18px; min-height: 0; min-width: 0; }
+.s-box { width: 100%; min-height: 0; }
+.s-panel {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+}
+.s-ptitle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: #cfe9ff;
+  margin-bottom: 10px;
+}
+.s-ptitle::before {
+  content: "";
+  width: 6px;
+  height: 18px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--cyan), var(--blue));
+  box-shadow: 0 0 8px var(--cyan);
+}
+.s-tag { font-size: 12px; color: var(--cyan); border: 1px solid rgba(42, 226, 255, .6); border-radius: 3px; padding: 0 6px; }
+
+/* 实时画面 */
+.s-box-video { flex: 1.7; }
+.s-live {
+  font-size: 13px;
+  color: var(--green);
+  background: rgba(63, 240, 192, .12);
+  border: 1px solid rgba(63, 240, 192, .5);
+  border-radius: 3px;
+  padding: 0 8px;
+  animation: s-blink 1.6s infinite;
+}
+@keyframes s-blink { 50% { opacity: .4; } }
+.s-video {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #021022;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.s-stream { width: 100%; height: 100%; object-fit: contain; }
+.s-video-tip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 18, 40, .72);
+  color: #ffd6dc;
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+.s-pmeta {
+  flex: none;
+  margin-top: 10px;
+  display: flex;
+  gap: 20px;
+  font-size: 14px;
+  color: var(--txt-dim);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.s-pmeta b { color: var(--txt); font-family: var(--font-num); }
+.s-cam.s-ok { color: var(--green); }
+.s-cam.s-bad { color: var(--red); }
+
+/* 状态分布环图 */
+.s-box-chart { flex: 1; }
+.s-chart { flex: 1; min-height: 0; }
+
+/* 中列：统计数字墙 */
+.s-col-center { gap: 16px; }
+.s-stats {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.s-stat {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(12, 48, 92, .55), rgba(8, 30, 66, .35));
+  border: 1px solid var(--line);
+  padding: 10px 14px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.s-stat::after {
+  content: "";
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+}
+.s-stat-name { font-size: 14px; color: var(--txt-dim); letter-spacing: 1px; }
+.s-stat-num { width: 100%; height: 52px; margin-top: 2px; }
+
+/* 中列：救援排序榜（scroll-ranking-board） */
+.s-box-rank { flex: 1; }
+.s-rank { width: 100%; height: 100%; }
+
+/* 中列：最新高危通告条 */
+.s-danger { flex: none; width: 100%; height: 58px; }
+.s-danger-inner {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  letter-spacing: 1px;
+  color: #fff1d6;
+  text-shadow: 0 0 10px rgba(255, 195, 77, .45);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 右列：告警滚动 */
+.s-box-alerts { flex: 1.55; }
+.s-alerts { width: 100%; height: 100%; }
+
+/* 右列：环境监测 */
+.s-box-env { flex: 1; }
+.s-env {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.s-env-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  background: rgba(10, 40, 84, .4);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.s-env-cell span { font-size: 13px; color: var(--txt-dim); }
+.s-env-cell b {
+  font-size: 26px;
+  line-height: 1.1;
+  color: var(--green);
+  font-family: var(--font-num);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.s-env-cell i { font-style: normal; font-size: 13px; color: var(--txt-dim); margin-left: 3px; }
+.s-cloud { color: var(--cyan); font-size: 16px; }
+
+/* 底栏 */
+.s-footer {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  color: var(--txt-dim);
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+.s-foot-x { flex: none; width: 210px; height: 40px; }
+
+/* 悬浮控制条（不进缩放容器，保持清晰可点） */
+.s-float {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 99;
+  display: flex;
+  gap: 10px;
+}
+.s-float button {
+  background: rgba(8, 36, 74, .62);
+  border: 1px solid var(--line);
+  color: var(--cyan);
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 4px;
+  backdrop-filter: blur(2px);
+}
+.s-float button:hover { background: rgba(18, 70, 120, .72); }
+
+/* 小节性清理：DataV 内容区避免鼠标选中 */
+#dv-full-screen-container { -webkit-tap-highlight-color: transparent; }

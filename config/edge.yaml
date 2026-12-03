@@ -3,12 +3,12 @@
 
 # Windows FastAPI Gateway 地址 (树莓派 → 服务器)
 server:
-  api_url: "http://192.168.43.206:8000/api/v1/analyze"
+  api_url: "http://192.168.0.3:8000/api/v1/analyze"
 
 # V4.1 Assistant 边缘人员快照同步 (Phase7.3)
 # 填 server 的 vision snapshot 地址则启用; 空则关闭 vision 同步(不影响旧配置启动)。
 assistant:
-  vision_snapshot_url: "http://192.168.43.206:8000/api/v1/vision/snapshot"
+  vision_snapshot_url: "http://192.168.0.3:8000/api/v1/vision/snapshot"
 
 camera:
   width: 1280
@@ -106,6 +106,17 @@ sensor:
   confirm_high_count: 3
   confirm_recovery_count: 3
   cooldown_seconds: 600.0
+
+  # ---- webui 扩展（纯新增，主配置解析忽略未知键）----
+  # 第二传感器 DHT11（湿度）：webui 组合读取器把 温度=DS18B20 + 湿度=DHT11 合成一条读数。
+  # dht11_pin 为 DHT11 DATA 实测接线（BOARD 物理=实际反馈为准；2026-11-28 实测 GPIO17）。
+  # 注意：src/voice/button.py 默认 pin=17 是旧 EdgeClient 实体语音按钮；
+  # webui 语音走浏览器录音(不初始化 GPIO)，故 webui 使用与物理接线一致，无运行时冲突；
+  # 若未来要跑 EdgeClient 实体按钮流程，二者会抢 GPIO17，需要换脚（此刻以 webui 为准）。
+  # dht11_pin 留空/删除 → 退回纯 DS18B20 温度模式（湿度显示“无湿度”）。
+  # DHT11 供电建议 5V（3.3V 时读数多为 0/0 或偶发真实值）。
+  dht11_pin: 17
+  dht11_retry_count: 4    # DHT11 位序握手对时序/供电敏感，有限重试（N= 最多尝试 N+1 次）
 
 # V4.4 E8 视频取证（S1）。enabled=false 时禁用真实录像（不会伪造成功）；
 # 每次告警触发录像时新建一个 PicameraFrameSource，录毕由 CameraRecorder 释放。

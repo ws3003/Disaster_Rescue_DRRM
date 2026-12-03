@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM WebUI · 语音交互</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/dv-native/dv-native.css">
+</head>
+<body>
+  <div id="navHost"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">DRRM</span>
+      <div class="title-wrap">
+        <h1>语音交互</h1>
+        <div class="subtitle">V4.3 语音链（录音→ASR→问答→TTS） · 浏览器录音替代实体按钮 <code v1>⑥</code></div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="recState">就绪</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="notice" id="voiceNotice">
+      语音能力（ASR/TTS/天气）依赖云端服务；不可用时仍可用文本提问，"现场情况"等本地信息照常回答。
+    </section>
+
+    <section class="voice-chat" id="chatBox" data-dv-frame>
+      <div class="chat-bubble sys">你好，我是本地的现场信息助手。你可以直接打字，或点击麦克风开始/结束录音提问。<br>
+        例如：<b>现场情况如何</b> / <b>有没有伤员</b> / <b>最近的风险告警</b> / <b>今天的天气</b>。</div>
+    </section>
+
+    <section class="voice-inputs">
+      <input type="text" id="textInput" placeholder="输入问题，回车发送…" autocomplete="off">
+      <button id="sendText" type="button" class="btn btn-primary">发送</button>
+      <button id="micBtn" type="button" class="mic-btn" title="点击开始/结束录音（最长 10 秒）">🎤</button>
+      <span class="rec-indicator hidden" id="recIndicator">● 录音中…再点 🎤 结束</span>
+    </section>
+  </main>
+
+  <script src="/static/nav.js"></script>
+  <script src="/static/ui.js"></script>
+  <script src="/static/vendor/dv-native/dv-native.js"></script>
+  <script src="/static/voice.js"></script>
+</body>
+</html>

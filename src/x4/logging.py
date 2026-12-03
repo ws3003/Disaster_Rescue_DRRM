@@ -3,7 +3,8 @@
 满足 REQ-X4-03 / REQ-E9-04 / REQ-E6-05 的记录需求：
 - 复用现有 `agent_logs`（task_id, tool_name, input, output, latency_ms），不新增表/列。
 - 每次外围 `EdgeFallbackRouter.infer` 调用记录 1 条最终结果（不拆云端尝试/边缘回退两条）。
-- `output` 仅存结构化诊断：provider / model_id / success / detection_count / fallback_used / error_code。
+- `output` 仅存结构化诊断：provider / model_id / success / detection_count / fallback_used / error_code；
+  可选 `person_count`（调用方给定 person 类集合时额外统计，供「人 vs 人」口径比对）。
   `input_meta` 仅存安全摘要/业务标识，**不存整图、Token、API Key 或敏感请求内容**。
 - task_id：调用方提供的稳定 ID 优先；否则生成 `x4-<UUID>` 隔离。
 - 写入失败：不抛给推理调用方、不改原推理结果；经标准 `logging` 记录一条诊断（不递归数据库日志）。
@@ -85,6 +86,7 @@ def record_inference(
     tool_name: str = "x4_infer",
     input_meta: Optional[Dict[str, Any]] = None,
     cloud_error: Optional[str] = None,
+    person_class_ids: Optional[Any] = None,
 ) -> RecordResult:
     """把一次推理最终结果写入 agent_logs。
 
@@ -93,6 +95,8 @@ def record_inference(
     - 无效延迟：不调用 DAO，返回 reason="latency_invalid"，经 logging 诊断，不改原始 result。
     - 可选 `cloud_error`：仅在接受"非空稳定错误码字符串"时写入 output["cloud_error"]；
       非法/空/非字符串则安全拒绝该元数据(不写入)。
+    - 可选 `person_class_ids`：给定 person 类 ID 集合时，output 追加 `person_count`（只统计
+      is_person 语义的目标数，供云边对比按「人 vs 人」口径对拍）；不给则无该字段，向后兼容。
     - 写入失败：捕获并 logging 一条诊断，返回 ok=False reason="write_failed"（不改原推理结果、不抛给调用方）。
     """
     tid = _resolved_task_id(task_id)
@@ -105,6 +109,14 @@ def record_inference(
         "fallback_used": bool(result.fallback_used),
         "error_code": str(result.error_code or ""),
     }
+    # person_count（可选）：仅当调用方给定 person 类集合时统计；语义常量在调用方
+    # （如 src/x4/service.PERSON_CLASS_IDS），日志层不硬编码模型类号。
+    if person_class_ids is not None:
+        _pid_set = frozenset(int(x) for x in person_class_ids)
+        out["person_count"] = int(sum(
+            1 for d in result.detections
+            if int(d.class_id) in _pid_set
+        ))
     if cloud_error is not None:
         if isinstance(cloud_error, str) and cloud_error.strip():
             out["cloud_error"] = cloud_error
