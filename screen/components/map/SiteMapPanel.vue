@@ -1,14 +1,14 @@
-<!-- 监测区域态势地图：复用 feidu 场景底图做视觉层，叠加现场监测点与实时统计。
-     底图仅作场景示意 —— 本项目当前没有 GPS/地图服务接入，不伪造经纬度或地理坐标；
+<!-- 监测区域态势地图：真实灾害航拍影像作为现场背景，叠加监测点与实时统计。
+     影像来源：FEMA / Public Domain（灾后航拍，示意位置）；未接入 GPS 定位，不伪造经纬度。
      人员数/高危数/摄像在线状态来自真实 /api/observe 与 /api/alerts。 -->
 <template>
   <div class="panel map-panel">
     <SectionHeader title="监测区域 · 现场态势">
-      <span class="mp-badge">示意底图</span>
+      <span class="mp-badge">真实航拍</span>
     </SectionHeader>
 
     <div class="mp-wrap">
-      <div class="mp-bg" :style="{ backgroundImage: `url(${bg})` }"></div>
+      <div class="mp-bg" :style="{ backgroundImage: `url(${mapBg})` }"></div>
       <div class="mp-tint"></div>
       <div class="mp-grid"></div>
       <div class="mp-scan"></div>
@@ -26,13 +26,13 @@
         <span class="mp-label">灾害现场 · 监测点</span>
       </div>
 
-      <div class="mp-foot">SITE-01 · 底图仅作场景示意，未接入 GPS / 地图服务</div>
+      <div class="mp-foot">SITE-01 · 灾害现场航拍影像（示意位置）· 来源 FEMA / Public Domain</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import bg from '~/assets/imgs/bg.jpg'
+import mapBg from '~/assets/imgs/disaster_map.jpg'
 import { useStore } from '../../composables/useStore'
 
 const store = useStore()
@@ -73,23 +73,23 @@ const highAlerts = computed(() => alerts.value.filter((a) => a.level === 0).leng
   position: absolute;
   inset: 0;
   background-size: cover;
-  background-position: center 58%;
-  filter: saturate(0.85) brightness(0.9) contrast(1.05);
-  opacity: 0.92;
+  background-position: center;
+  filter: saturate(0.92) brightness(1.02) contrast(1.06);
+  opacity: 1;
 }
 .mp-tint {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse at 50% 55%, rgba(20, 50, 110, 0.28) 0%, rgba(4, 8, 18, 0.72) 72%),
-    linear-gradient(180deg, rgba(6, 12, 26, 0.55) 0%, rgba(4, 9, 20, 0.35) 55%, rgba(3, 7, 16, 0.7) 100%);
+    radial-gradient(ellipse at 50% 55%, rgba(6, 18, 36, 0.12) 0%, rgba(4, 8, 18, 0.62) 82%),
+    linear-gradient(180deg, rgba(4, 9, 20, 0.5) 0%, rgba(4, 9, 20, 0.12) 42%, rgba(3, 7, 16, 0.68) 100%);
 }
 .mp-grid {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(90, 168, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(90, 168, 255, 0.08) 1px, transparent 1px);
+    linear-gradient(rgba(90, 168, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(90, 168, 255, 0.05) 1px, transparent 1px);
   background-size: 46px 46px;
   -webkit-mask-image: radial-gradient(ellipse at 50% 55%, #000 0%, transparent 78%);
   mask-image: radial-gradient(ellipse at 50% 55%, #000 0%, transparent 78%);
@@ -193,9 +193,11 @@ const highAlerts = computed(() => alerts.value.filter((a) => a.level === 0).leng
   position: absolute;
   right: 10px;
   bottom: 8px;
+  max-width: 78%;
+  text-align: right;
   font-size: 11.5px;
-  color: rgba(157, 180, 222, 0.72);
-  background: rgba(4, 9, 20, 0.55);
+  color: rgba(180, 200, 238, 0.82);
+  background: rgba(4, 9, 20, 0.62);
   padding: 2px 8px;
   border-radius: 3px;
 }
