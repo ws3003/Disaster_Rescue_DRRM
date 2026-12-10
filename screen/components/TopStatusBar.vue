@@ -14,6 +14,7 @@
       <span v-if="highRiskCount > 0" class="chip chip-bad"><span class="chip-dot dot-bad"></span>高危告警 {{ highRiskCount }}</span>
     </div>
     <div class="tb-right">
+      <FanButton />
       <span class="clock">{{ clockText }}</span>
       <button class="fs-btn" @click="toggleFull">全屏</button>
     </div>

@@ -1045,3 +1045,27 @@ def disposition_post(payload: Dict[str, Any] = Body(default={})) -> JSONResponse
 def disposition_list(limit: int = Query(30, ge=1, le=200)) -> Dict[str, Any]:
     """最近处置留痕（新→旧）。"""
     return {"ok": True, "items": disp_store.recent(limit)}
+
+
+# ----------------------------------------------------------------------
+# Cooling fan control (L298N + DC fan; default BCM GPIO27, see webui/fan.py)
+# Lazy import keeps this module loadable on GPIO-less hosts such as ECS.
+# ----------------------------------------------------------------------
+@protected.get("/api/fan")
+def fan_status() -> Dict[str, Any]:
+    from webui.fan import get_fan_controller
+
+    return get_fan_controller().status()
+
+
+@protected.post("/api/fan")
+def fan_set(payload: Dict[str, Any] = Body(default={})) -> JSONResponse:
+    payload = payload or {}
+    if not isinstance(payload.get("on"), bool):
+        raise HTTPException(status_code=400, detail='body must be {"on": true|false}')
+    from webui.fan import get_fan_controller
+
+    result = get_fan_controller().set_on(bool(payload["on"]))
+    if not result.get("available"):
+        return JSONResponse(result, status_code=503)
+    return JSONResponse(result)

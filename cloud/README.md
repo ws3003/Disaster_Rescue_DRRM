@@ -41,6 +41,19 @@ PI_WEBUI_BASE=http://127.0.0.1:19090
 PI_WEBUI_PASSWORD=<pi webui password>
 ```
 
+## Fan control proxy
+
+The Pi webui owns the physical GPIO pin (`webui/fan.py`, default BCM27,
+override with `FAN_GPIO_PIN`) and exposes:
+
+- `GET /api/fan` -> `{ok, available, on, pin, error}`
+- `POST /api/fan` with body `{"on": true|false}`
+
+The cloud app proxies both routes to the Pi through the same authenticated
+`PiCameraProxy` session. When the Pi tunnel is down, the cloud returns HTTP
+503 with `available=false`; the env page toggle shows `Unavailable` instead
+of failing. The fan always powers up in the OFF state after a webui restart.
+
 ## P3 behavior
 
 - Reuses `src/sensor/alarm.py:HighTempAlarm` state machine.

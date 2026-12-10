@@ -213,4 +213,73 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
   await load();
   schedule();
+  initFan();
 });
+
+// ---- Cooling fan (L298N on GPIO27; cloud requests are proxied to the Pi) ----
+let fanBusy = false;
+
+function renderFan(d) {
+  const chip = $("#fanState");
+  const btn = $("#fanToggle");
+  const hint = $("#fanHint");
+  if (!chip || !btn) return;
+  if (!d || d.available === false) {
+    chip.innerHTML = '<span class="dot none"></span> Unavailable';
+    btn.disabled = true;
+    btn.textContent = "Turn ON";
+    hint.textContent = (d && d.error) ? d.error : "fan hardware is not available on this host";
+    return;
+  }
+  const on = !!d.on;
+  chip.innerHTML = '<span class="dot ' + (on ? "on" : "off") + '"></span> ' + (on ? "ON" : "OFF");
+  btn.disabled = false;
+  btn.textContent = on ? "Turn OFF" : "Turn ON";
+  hint.textContent = "L298N driver · GPIO" + (d.pin != null ? d.pin : "27") + " · battery-powered";
+}
+
+async function refreshFan() {
+  try {
+    const r = await fetch("/api/fan", { cache: "no-store" });
+    if (r.status === 401) { DRRM.onUnauthorized(); return; }
+    if (!r.ok) { renderFan(null); return; }
+    renderFan(await r.json());
+  } catch (err) {
+    renderFan(null);
+  }
+}
+
+async function toggleFan() {
+  if (fanBusy) return;
+  const btn = $("#fanToggle");
+  const wantOn = btn.textContent.trim() === "Turn ON";
+  fanBusy = true;
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/fan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: wantOn }),
+    });
+    if (r.status === 401) { DRRM.onUnauthorized(); return; }
+    const d = await r.json().catch(() => null);
+    if (r.ok && d) {
+      renderFan(d);
+    } else {
+      $("#fanHint").textContent = (d && d.error) ? d.error : ("request failed: HTTP " + r.status);
+      await refreshFan();
+    }
+  } catch (err) {
+    $("#fanHint").textContent = "request failed: " + err.message;
+  } finally {
+    fanBusy = false;
+  }
+}
+
+function initFan() {
+  const btn = document.getElementById("fanToggle");
+  if (!btn) return;
+  btn.addEventListener("click", toggleFan);
+  refreshFan();
+  setInterval(refreshFan, 5000);
+}

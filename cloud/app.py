@@ -210,6 +210,29 @@ def cloud_media_detail(media_id: str):
     return payload
 
 
+@app.get("/api/fan", dependencies=[Depends(webui_auth.require_api)])
+def cloud_fan_status():
+    payload = _camera.get_json("/api/fan")
+    if payload is None:
+        return JSONResponse(
+            {"ok": False, "available": False, "error": "Pi fan service is unavailable"},
+            status_code=503,
+        )
+    return payload
+
+
+@app.post("/api/fan", dependencies=[Depends(webui_auth.require_api)])
+async def cloud_fan_set(request: Request):
+    body = await request.body()
+    payload = _camera.post_json("/api/fan", body, "application/json")
+    if payload is None:
+        return JSONResponse(
+            {"ok": False, "available": False, "error": "Pi fan service is unavailable"},
+            status_code=503,
+        )
+    return JSONResponse(payload)
+
+
 app.include_router(webui_api.protected)
 
 
