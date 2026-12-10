@@ -27,8 +27,21 @@ const busy = ref(false)
 const error = ref('')
 
 let timer: ReturnType<typeof setInterval> | undefined
+let refreshing = false
+
+const REQUEST_TIMEOUT_MS = 8000
 
 const label = computed(() => (!available.value ? '不可用' : on.value ? '开' : '关'))
+
+async function fetchFan(init?: RequestInit): Promise<Response> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    return await fetch('/api/fan', { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
 
 async function applyResponse(res: Response) {
   if (res.status === 401) {
@@ -47,29 +60,45 @@ async function applyResponse(res: Response) {
 }
 
 async function refresh() {
+  if (refreshing || busy.value) return
+  refreshing = true
   try {
-    const res = await fetch('/api/fan', { cache: 'no-store' })
+    const res = await fetchFan({ cache: 'no-store' })
     await applyResponse(res)
   } catch (exc) {
-    available.value = false
-    error.value = exc instanceof Error ? exc.message : String(exc)
+    // Keep the last known state on a transient tunnel timeout; retry on the next poll.
+    if (exc instanceof DOMException && exc.name === 'AbortError') {
+      error.value = 'request timed out; retrying'
+    } else {
+      error.value = exc instanceof Error ? exc.message : String(exc)
+    }
+  } finally {
+    refreshing = false
   }
 }
 
 async function toggle() {
   if (!available.value || busy.value) return
+  const target = !on.value
   busy.value = true
+  on.value = target // optimistic: the tunnel can lose the POST response
+  error.value = ''
   try {
-    const res = await fetch('/api/fan', {
+    const res = await fetchFan({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ on: !on.value }),
+      body: JSON.stringify({ on: target }),
     })
     await applyResponse(res)
   } catch (exc) {
-    error.value = exc instanceof Error ? exc.message : String(exc)
+    if (exc instanceof DOMException && exc.name === 'AbortError') {
+      error.value = 'request timed out; refreshing'
+    } else {
+      error.value = exc instanceof Error ? exc.message : String(exc)
+    }
   } finally {
     busy.value = false
+    await refresh()
   }
 }
 
