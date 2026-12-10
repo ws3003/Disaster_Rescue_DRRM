@@ -98,6 +98,17 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
+# Refuse to start a second webui: two owners fight over the camera and GPIO.
+if pgrep -f "venv/bin/python -m webui.server" >/dev/null 2>&1; then
+  echo "[!] webui is already running; refusing to start a second instance." >&2
+  echo "    Stop it first: pkill -9 -f 'venv/bin/python -m webui.server' && sleep 5" >&2
+  exit 1
+fi
+if command -v ss >/dev/null 2>&1 && ss -lnt 2>/dev/null | grep -q ':8081'; then
+  echo "[!] port 8081 is already in use; refusing to start." >&2
+  exit 1
+fi
+
 exec venv/bin/python -m webui.server \
   --config config/edge.yaml \
   --pipeline-config config/config.yaml \
