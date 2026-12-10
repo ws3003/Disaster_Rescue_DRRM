@@ -4,7 +4,7 @@
     class="fan-btn"
     :class="{ 'fan-on': on, 'fan-na': !available }"
     :disabled="!available || busy"
-    :title="error || 'L298N / GPIO27'"
+    :title="fanTitle"
     @click="toggle"
   >
     <span class="fan-dot"></span>
@@ -31,7 +31,11 @@ let refreshing = false
 
 const REQUEST_TIMEOUT_MS = 8000
 
-const label = computed(() => (!available.value ? '不可用' : on.value ? '开' : '关'))
+const label = computed(() => (!available.value ? '不可用' : on.value ? '关闭' : '打开'))
+const fanTitle = computed(() => {
+  if (!available.value) return error.value || 'L298N / GPIO27'
+  return `当前：${on.value ? '开' : '关'}${error.value ? ' · ' + error.value : ''}`
+})
 
 async function fetchFan(init?: RequestInit): Promise<Response> {
   const controller = new AbortController()
