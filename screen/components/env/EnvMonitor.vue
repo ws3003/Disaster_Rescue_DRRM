@@ -6,7 +6,6 @@
     </SectionHeader>
     <div class="em-top">
       <StatCard label="当前温度" :value="tempText" unit="℃" :danger="lvl === 'L1' || lvl === 'L2'" :accent="lvl === 'NORMAL'" />
-      <StatCard label="当前湿度" :value="humText" unit="%" />
     </div>
     <div class="em-trend">
       <EChart :option="trendOption" height="100%" />
@@ -27,7 +26,6 @@ import { useStore } from '../../composables/useStore'
 
 const { readings, sensor, system } = useStore()
 const tempText = computed(() => (readings.data.value?.latest ? fmtNum(readings.data.value.latest.temperature, 1) : '-'))
-const humText = computed(() => (readings.data.value?.latest ? fmtNum(readings.data.value.latest.humidity, 0) : '-'))
 const trendOption = computed(() => useTempTrendOption(readings.data.value, sensor.data.value))
 const lvl = computed<AlarmLevel>(() =>
   alarmLevel(readings.data.value?.latest?.temperature ?? null, sensor.data.value),
@@ -58,7 +56,7 @@ const sensorStatusText = computed(() => {
 }
 .em-top {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));   /* 两卡等宽、窄窗不横向溢出 */
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   flex: none;
 }
