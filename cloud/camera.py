@@ -18,6 +18,7 @@ class PiCameraProxy:
         self.password = (os.environ.get("PI_WEBUI_PASSWORD") or "").strip()
         self.enabled = bool(self.password)
         self._lock = threading.Lock()
+        self._request_lock = threading.Lock()
         self._opener: Optional[urllib.request.OpenerDirector] = None
         self.last_error: Optional[str] = None
 
@@ -61,8 +62,9 @@ class PiCameraProxy:
                     headers={"Content-Type": content_type},
                     method="POST",
                 )
-                with opener.open(request, timeout=60) as response:
-                    payload = response.read().decode("utf-8", "replace")
+                with self._request_lock:
+                    with opener.open(request, timeout=60) as response:
+                        payload = response.read().decode("utf-8", "replace")
                 self.last_error = None
                 return json.loads(payload)
             except urllib.error.HTTPError as exc:
@@ -82,8 +84,9 @@ class PiCameraProxy:
         for _ in range(2):
             try:
                 opener = self._open()
-                with opener.open(self.base + path, timeout=10) as response:
-                    body = response.read().decode("utf-8", "replace")
+                with self._request_lock:
+                    with opener.open(self.base + path, timeout=10) as response:
+                        body = response.read().decode("utf-8", "replace")
                 self.last_error = None
                 return json.loads(body)
             except urllib.error.HTTPError as exc:
@@ -106,7 +109,8 @@ class PiCameraProxy:
         for _ in range(2):
             try:
                 opener = self._open()
-                response = opener.open(self.base + path, timeout=30)
+                with self._request_lock:
+                    response = opener.open(self.base + path, timeout=30)
                 self.last_error = None
                 return response
             except urllib.error.HTTPError as exc:
@@ -149,7 +153,9 @@ class PiCameraProxy:
         while True:
             try:
                 opener = self._open()
-                with opener.open(self.base + "/stream.mjpg", timeout=30) as response:
+                with self._request_lock:
+                    response = opener.open(self.base + "/stream.mjpg", timeout=30)
+                with response:
                     self.last_error = None
                     read_chunk = getattr(response, "read1", response.read)
                     while True:

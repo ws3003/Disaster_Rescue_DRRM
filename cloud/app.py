@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 
 from cloud.camera import PiCameraProxy
+from cloud.fan_proxy import FanProxy
 from cloud.ingest import OneNetIngestor
 from webui import __version__ as webui_version
 from webui import api as webui_api
@@ -91,8 +92,10 @@ app.state.pipeline = _CloudPipeline()
 app.state.webui_version = webui_version
 _ingestor = OneNetIngestor()
 _camera = PiCameraProxy()
+_fan = FanProxy(_camera)
 app.state.ingestor = _ingestor
 app.state.camera_proxy = _camera
+app.state.fan_proxy = _fan
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -212,25 +215,18 @@ def cloud_media_detail(media_id: str):
 
 @app.get("/api/fan", dependencies=[Depends(webui_auth.require_api)])
 def cloud_fan_status():
-    payload = _camera.get_json("/api/fan")
-    if payload is None:
-        return JSONResponse(
-            {"ok": False, "available": False, "error": "Pi fan service is unavailable"},
-            status_code=503,
-        )
-    return payload
+    return _fan.status()
 
 
 @app.post("/api/fan", dependencies=[Depends(webui_auth.require_api)])
 async def cloud_fan_set(request: Request):
-    body = await request.body()
-    payload = _camera.post_json("/api/fan", body, "application/json")
-    if payload is None:
-        return JSONResponse(
-            {"ok": False, "available": False, "error": "Pi fan service is unavailable"},
-            status_code=503,
-        )
-    return JSONResponse(payload)
+    try:
+        data = await request.json()
+    except Exception:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("on"), bool):
+        return JSONResponse({"ok": False, "error": 'body must be {"on": true|false}'}, status_code=400)
+    return JSONResponse(_fan.set_on(data["on"]))
 
 
 app.include_router(webui_api.protected)
@@ -361,11 +357,13 @@ def _init_database():
 
     get_db()
     _ingestor.start()
+    _fan.start()
 
 
 @app.on_event("shutdown")
 def _stop_ingestor():
     _ingestor.stop()
+    _fan.stop()
 
 
 if __name__ == "__main__":
