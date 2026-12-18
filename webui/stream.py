@@ -26,7 +26,7 @@ import cv2
 from .framehub import FrameEntry, FrameHub
 
 
-def _cloud_jpeg(entry: FrameEntry, max_width: int = 640, quality: int = 40) -> Optional[bytes]:
+def _cloud_jpeg(entry: FrameEntry, max_width: int = 480, quality: int = 32) -> Optional[bytes]:
     """Encode a small WAN-friendly JPEG from the latest annotated frame."""
     frame = entry.frame_bgr
     if frame is None:

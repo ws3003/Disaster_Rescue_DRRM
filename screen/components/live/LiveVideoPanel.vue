@@ -8,7 +8,7 @@
       </span>
     </SectionHeader>
     <div class="video-wrap">
-      <img :src="frameUrl" class="video-img" alt="live" @error="onFrameError" @load="onFrameLoad" />
+      <img v-if="frameUrl" :src="frameUrl" class="video-img" alt="live" />
       <div v-if="imgError || !camOnline" class="video-ol">
         <div class="ol-title">CAMERA OFFLINE</div>
         <div class="ol-sub">{{ faultText }}</div>
@@ -40,36 +40,66 @@ import type { PersonDTO } from '../../composables/adapters/observe'
 
 const { observe } = useStore()
 const observeView = computed(() => observe.data.value)
-const frameUrl = ref('/api/frame.jpg?t=0')
+const frameUrl = ref('')
 const imgError = ref(false)
 let frameTimer: ReturnType<typeof setTimeout> | undefined
 let failures = 0
+let inFlight = 0
+let requestSeq = 0
+let appliedSeq = 0
+let disposed = false
+let lastObjectUrl = ''
 
-function scheduleNextFrame(delay: number) {
+function schedulePump(delay = 120) {
   if (frameTimer) clearTimeout(frameTimer)
-  frameTimer = setTimeout(() => {
-    if (typeof document !== 'undefined' && document.hidden) {
-      scheduleNextFrame(1000)
+  frameTimer = setTimeout(pumpFrame, delay)
+}
+
+async function pumpFrame() {
+  if (disposed) return
+  if (typeof document !== 'undefined' && document.hidden) {
+    schedulePump(1000)
+    return
+  }
+  if (inFlight >= 2) return
+  inFlight += 1
+  const seq = ++requestSeq
+  try {
+    const res = await fetch(`/api/frame.jpg?t=${Date.now()}-${seq}`, { cache: 'no-store' })
+    if (res.status === 401) {
+      window.location.assign('/login.html')
       return
     }
-    frameUrl.value = `/api/frame.jpg?t=${Date.now()}`
-  }, delay)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    failures = 0
+    imgError.value = false
+    // Two requests may overlap; never replace a newer frame with an older one.
+    if (seq >= appliedSeq && !disposed) {
+      appliedSeq = seq
+      const nextUrl = URL.createObjectURL(blob)
+      const previous = lastObjectUrl
+      lastObjectUrl = nextUrl
+      frameUrl.value = nextUrl
+      if (previous) setTimeout(() => URL.revokeObjectURL(previous), 1500)
+    }
+  } catch {
+    failures += 1
+    if (failures >= 3) imgError.value = true
+  } finally {
+    inFlight -= 1
+    if (!disposed) schedulePump(failures > 0 ? 900 : 120)
+  }
 }
 
-function onFrameLoad() {
-  failures = 0
-  imgError.value = false
-  scheduleNextFrame(250)
-}
-
-function onFrameError() {
-  failures += 1
-  if (failures >= 3) imgError.value = true
-  scheduleNextFrame(1200)
-}
+onMounted(() => {
+  pumpFrame()
+})
 
 onBeforeUnmount(() => {
+  disposed = true
   if (frameTimer) clearTimeout(frameTimer)
+  if (lastObjectUrl) URL.revokeObjectURL(lastObjectUrl)
 })
 
 const camOnline = computed(() => observeView.value?.cameraOnline ?? true)
