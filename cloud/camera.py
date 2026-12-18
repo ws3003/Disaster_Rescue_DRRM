@@ -151,8 +151,10 @@ class PiCameraProxy:
                 opener = self._open()
                 with opener.open(self.base + "/stream.mjpg", timeout=30) as response:
                     self.last_error = None
+                    read_chunk = getattr(response, "read1", response.read)
                     while True:
-                        chunk = response.read(8192)
+                        # read1 returns available bytes instead of waiting for a full buffer.
+                        chunk = read_chunk(65536)
                         if not chunk:
                             break
                         yield chunk

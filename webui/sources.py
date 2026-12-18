@@ -1,9 +1,8 @@
 """webui/sources.py — 帧源抽象与实现（D1 单机一体化里的"帧来源"）。
 
-webui 绝不另开摄像头：真实模式复用 CameraService 的唯一所有权，经
-`src.camera_lifecycle.RunCameraSharedReader` 订阅取帧（与 E8/EdgeClient
-完全一致的多订阅者广播，互不干扰）。demo 模式为演示用途的合成帧源，
-用于无摄像头/不希望启动相机的场景下验证 D2 流链路。
+webui 绝不另开摄像头：真实模式复用 CameraService 的唯一所有权，直接读取
+`CameraService.latest()` 的最新帧（避免慢速感知线程消费 FIFO 队列产生旧帧积压）。
+demo 模式为演示用途的合成帧源，用于无摄像头/不希望启动相机的场景下验证 D2 流链路。
 
 统一接口（鸭子类型，pipeline.py 只依赖这些）：
     label     : str
@@ -23,21 +22,25 @@ from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 
-from src.camera_lifecycle import RunCameraSharedReader
-
 _LOGGER = logging.getLogger("webui.sources")
 
 
 class CameraSource:
-    """真实摄像头帧源：订阅唯一 CameraService（不创建第二个摄像头）。
+    """真实摄像头帧源：复用唯一 CameraService，但只取最新帧。
 
-    复用 RunCameraSharedReader 的既有语义：ROTATE_180（V4.3 安装方向修正）+ copy。
+    不再顺序消费订阅队列（queue_size=24 会让 3fps 的感知线程积压约 1.6s 旧帧）。
+    直接读取 CameraService.latest()，感知线程只处理当前最新画面，降低显示延迟。
+    保留 RunCameraSharedReader 的 ROTATE_180（V4.3 安装方向修正）+ copy 语义。
     """
 
     def __init__(self, service, width: int, height: int, fps: float) -> None:
-        self._reader = RunCameraSharedReader(service, width, height, fps)
-        self._iter = self._reader.iter_frames(1)  # 每帧都处理（背压取决）
+        self._service = service
+        self._width = int(width)
+        self._height = int(height)
+        self._fps = float(fps)
+        self._last_seq = -1
         self._fault: Optional[str] = None
+        self._closed = False
 
     @property
     def label(self) -> str:
@@ -45,27 +48,42 @@ class CameraSource:
 
     @property
     def online(self) -> bool:
-        return self._fault is None
+        return self._fault is None and not self._closed
 
     def fault(self) -> Optional[str]:
         return self._fault
 
     def next_frame(self) -> Optional[np.ndarray]:
-        try:
-            _idx, _ts, frame = next(self._iter)
-            return frame
-        except StopIteration:
-            self._fault = self._fault or "摄像头订阅结束（服务关闭或故障）"
-        except Exception as exc:  # noqa: BLE001
-            self._fault = f"{type(exc).__name__}: {exc}"
-            _LOGGER.exception("摄像头取帧异常")
+        if self._closed:
+            return None
+        while not self._closed:
+            try:
+                fault = self._service.fault()
+                state = getattr(self._service, "state", "")
+            except Exception as exc:  # noqa: BLE001
+                self._fault = f"{type(exc).__name__}: {exc}"
+                return None
+            if fault:
+                self._fault = fault
+                return None
+            if state in ("FAULT", "STOPPING", "CLOSED"):
+                self._fault = self._fault or f"camera service state={state}"
+                return None
+            pkt = self._service.latest()
+            if pkt is not None and pkt.seq != self._last_seq:
+                self._last_seq = pkt.seq
+                try:
+                    bgr = cv2.rotate(pkt.frame, cv2.ROTATE_180)
+                    return bgr.copy()
+                except Exception as exc:  # noqa: BLE001
+                    self._fault = f"{type(exc).__name__}: {exc}"
+                    _LOGGER.exception("摄像头取帧异常")
+                    return None
+            time.sleep(0.005)
         return None
 
     def close(self) -> None:
-        try:
-            self._reader.release()
-        except Exception:  # noqa: BLE001
-            _LOGGER.debug("CameraSource release 异常（忽略）", exc_info=True)
+        self._closed = True
 
 
 class DemoSource:
