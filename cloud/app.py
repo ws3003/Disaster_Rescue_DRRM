@@ -24,7 +24,7 @@ load_env_file(os.environ.get("CLOUD_ENV_FILE", "/etc/drrm-cloud.env"))
 os.environ.setdefault("DRRM_DB", str(REPO_ROOT / "data" / "drrm.db"))
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from cloud.camera import PiCameraProxy
@@ -227,6 +227,18 @@ async def cloud_fan_set(request: Request):
     if not isinstance(data, dict) or not isinstance(data.get("on"), bool):
         return JSONResponse({"ok": False, "error": 'body must be {"on": true|false}'}, status_code=400)
     return JSONResponse(_fan.set_on(data["on"]))
+
+
+@app.get("/api/frame.jpg", dependencies=[Depends(webui_auth.require_api)])
+def cloud_frame_jpg():
+    jpeg = _camera.get_bytes("/api/frame.jpg?profile=cloud", timeout=10)
+    if not jpeg:
+        return JSONResponse({"ok": False, "error": "frame unavailable"}, status_code=503)
+    return Response(
+        content=jpeg,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 app.include_router(webui_api.protected)

@@ -190,7 +190,7 @@ def build_app(framebus, runner) -> "FastAPI":
     from webui.api import protected as api_protected
     from webui.api import public as api_public
     from webui.auth import require_api, require_page
-    from webui.stream import make_streaming_response
+    from webui.stream import latest_jpeg, make_streaming_response
 
     static_dir = Path(__file__).resolve().parent / "static"
     app = FastAPI(title="DRRM WebUI", version="0.2.0", docs_url=None, redoc_url=None)
@@ -293,9 +293,23 @@ def build_app(framebus, runner) -> "FastAPI":
         return JSONResponse({"ok": False, "error": "not found"}, status_code=404)
 
     @app.get("/stream.mjpg", dependencies=[Depends(require_api)])
-    def stream():
-        """D2：MJPEG over HTTP（multipart/x-mixed-replace），<img> 直接播放。"""
-        return make_streaming_response(framebus)
+    def stream(profile: str = "lan"):
+        """D2：MJPEG over HTTP；profile=cloud is a low-bitrate WAN substream."""
+        return make_streaming_response(framebus, profile=profile)
+
+    @app.get("/api/frame.jpg", dependencies=[Depends(require_api)])
+    def frame_jpg(profile: str = "cloud"):
+        """One latest JPEG for snapshot polling; avoids slow-client stream backlog."""
+        from fastapi.responses import JSONResponse, Response
+
+        jpeg = latest_jpeg(framebus, profile=profile)
+        if not jpeg:
+            return JSONResponse({"ok": False, "error": "no frame"}, status_code=404)
+        return Response(
+            content=jpeg,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
 
     @app.get("/api/observe", dependencies=[Depends(require_api)])
     def observe():

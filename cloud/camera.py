@@ -100,6 +100,28 @@ class PiCameraProxy:
                 return None
         return None
 
+    def get_bytes(self, path: str, timeout: float = 10.0) -> Optional[bytes]:
+        if not self.enabled:
+            return None
+        for _ in range(2):
+            try:
+                opener = self._open()
+                with self._request_lock:
+                    with opener.open(self.base + path, timeout=timeout) as response:
+                        body = response.read()
+                self.last_error = None
+                return body
+            except urllib.error.HTTPError as exc:
+                if exc.code == 401:
+                    self._reset()
+                    continue
+                self.last_error = "HTTP %s" % exc.code
+                return None
+            except Exception as exc:
+                self.last_error = "%s: %s" % (type(exc).__name__, exc)
+                return None
+        return None
+
     def observe(self) -> Optional[Dict[str, Any]]:
         return self.get_json("/api/observe")
 
@@ -154,7 +176,7 @@ class PiCameraProxy:
             try:
                 opener = self._open()
                 with self._request_lock:
-                    response = opener.open(self.base + "/stream.mjpg", timeout=30)
+                    response = opener.open(self.base + "/stream.mjpg?profile=cloud", timeout=30)
                 with response:
                     self.last_error = None
                     read_chunk = getattr(response, "read1", response.read)

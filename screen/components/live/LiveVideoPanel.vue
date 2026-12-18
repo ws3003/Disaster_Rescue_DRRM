@@ -8,7 +8,7 @@
       </span>
     </SectionHeader>
     <div class="video-wrap">
-      <img :src="mjpgUrl" class="video-img" alt="live" @error="imgError = true" @load="imgError = false" />
+      <img :src="frameUrl" class="video-img" alt="live" @error="onFrameError" @load="onFrameLoad" />
       <div v-if="imgError || !camOnline" class="video-ol">
         <div class="ol-title">CAMERA OFFLINE</div>
         <div class="ol-sub">{{ faultText }}</div>
@@ -40,8 +40,37 @@ import type { PersonDTO } from '../../composables/adapters/observe'
 
 const { observe } = useStore()
 const observeView = computed(() => observe.data.value)
-const mjpgUrl = '/stream.mjpg'
+const frameUrl = ref('/api/frame.jpg?t=0')
 const imgError = ref(false)
+let frameTimer: ReturnType<typeof setTimeout> | undefined
+let failures = 0
+
+function scheduleNextFrame(delay: number) {
+  if (frameTimer) clearTimeout(frameTimer)
+  frameTimer = setTimeout(() => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      scheduleNextFrame(1000)
+      return
+    }
+    frameUrl.value = `/api/frame.jpg?t=${Date.now()}`
+  }, delay)
+}
+
+function onFrameLoad() {
+  failures = 0
+  imgError.value = false
+  scheduleNextFrame(250)
+}
+
+function onFrameError() {
+  failures += 1
+  if (failures >= 3) imgError.value = true
+  scheduleNextFrame(1200)
+}
+
+onBeforeUnmount(() => {
+  if (frameTimer) clearTimeout(frameTimer)
+})
 
 const camOnline = computed(() => observeView.value?.cameraOnline ?? true)
 const faultText = computed(() => observeView.value?.cameraFault || '帧源不可用')

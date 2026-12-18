@@ -18,34 +18,75 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+import time
+from typing import Any, Optional
 
-from .framehub import FrameHub
+import cv2
+
+from .framehub import FrameEntry, FrameHub
+
+
+def _cloud_jpeg(entry: FrameEntry, max_width: int = 640, quality: int = 40) -> Optional[bytes]:
+    """Encode a small WAN-friendly JPEG from the latest annotated frame."""
+    frame = entry.frame_bgr
+    if frame is None:
+        return entry.jpeg_bytes
+    try:
+        height, width = frame.shape[:2]
+        if width > max_width:
+            new_height = max(1, int(round(height * max_width / float(width))))
+            frame = cv2.resize(frame, (max_width, new_height), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(
+            ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)]
+        )
+        return buf.tobytes() if ok else entry.jpeg_bytes
+    except Exception:
+        return entry.jpeg_bytes
 
 
 async def mjpeg_generator(
     framebus: FrameHub,
     boundary: str = "frame",
     poll_seconds: float = 0.05,
+    profile: str = "lan",
 ):
-    """MJPEG 帧生成器：仅在 FrameHub 有新帧时吐出一个完整 multipart 帧边界。"""
+    """MJPEG generator; cloud profile downsizes and throttles to 2fps."""
+    cloud = profile == "cloud"
+    min_interval = 0.5 if cloud else 0.0
     last_seq: int = -1
+    last_sent = 0.0
     while True:
         entry = framebus.get_latest()
         if entry is None or entry.seq == last_seq:
             await asyncio.sleep(max(0.01, poll_seconds))
             continue
-        if entry.jpeg_bytes:
+        now = time.monotonic()
+        if now - last_sent < min_interval:
+            await asyncio.sleep(max(0.01, min_interval - (now - last_sent)))
+            continue
+        jpeg = _cloud_jpeg(entry) if cloud else entry.jpeg_bytes
+        if jpeg:
             head = (
                 f"--{boundary}\r\n"
                 "Content-Type: image/jpeg\r\n"
-                f"Content-Length: {len(entry.jpeg_bytes)}\r\n"
+                f"Content-Length: {len(jpeg)}\r\n"
                 "\r\n"
             ).encode("utf-8")
             yield head
-            yield entry.jpeg_bytes
+            yield jpeg
             yield b"\r\n"
         last_seq = entry.seq
+        last_sent = time.monotonic()
+
+
+def latest_jpeg(framebus: FrameHub, profile: str = "cloud") -> Optional[bytes]:
+    """Return one current JPEG for snapshot polling (no stale stream backlog)."""
+    entry = framebus.get_latest()
+    if entry is None:
+        return None
+    if profile == "cloud":
+        return _cloud_jpeg(entry)
+    return entry.jpeg_bytes
 
 
 def make_streaming_response(framebus: FrameHub, **kwargs: Any):
