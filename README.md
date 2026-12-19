@@ -1,195 +1,308 @@
-# Disaster_Rescue_DRRM V4.4
+# Disaster_Rescue_DRRM · V4.4
 
-灾害场景智能救援排序系统（Disaster Rescue Dynamic Risk Ranking Model, DRRM）
+**灾害现场智能监测与救援辅助系统**  
+Disaster Rescue Dynamic Risk Ranking Model (DRRM)
 
-边缘感知 + 多模态 AI 理解 + Agent 决策 + 人机交互的**灾害救援辅助系统**。
+树莓派边缘感知 + 云端汇聚 + 多模态 AI + 远程控制 + 数据留档的灾害救援辅助系统。
 
-> 定位：为应急救援提供信息与决策辅助，**不是**完全自动救援系统。
+> 定位：为应急救援提供信息与决策辅助，**不是**完全自动救援系统；最终处置由人工决定。
 
-## 1. 项目简介
+---
 
-基于树莓派边缘摄像头完成"检测 → 姿态 → 人体状态 → DRRM 风险 → 救援排序"，结合云端多模态 AI（Qwen-VL 场景理解 + Qwen LLM 决策建议）与 Agent 决策，综合"人员风险 + 环境风险"生成两类救援报警并通过钉钉通知，并提供按键/语音现场问答。系统的目标是辅助指挥决策，最终处置由人工决定。
+## 1. 项目概览
+
+系统以 **树莓派 5** 作为边缘节点，完成真实摄像头采集、人员检测、姿态/状态识别、DRRM 风险评估与救援排序；通过 **OneNET / 反向 SSH 隧道**与 **ECS 云端 FastAPI 服务**协同，在浏览器大屏上提供：
+
+- 实时现场态势：真实摄像头画面、灾害航拍地图、人员统计、风险等级、最新告警
+- 环境监测：DS18B20 温度、DHT11 湿度（可选）、高温阈值告警
+- 远程控制：通过公网大屏控制 L298N 驱动的散热风扇
+- 智能研判：VLM 场景理解、LLM 决策建议、Agent 任务规划、语音问答
+- 数据存储：SQLite 持久化读数、告警、事件、任务、媒体取证
+- 开机自启：树莓派 systemd 管理 webui、OneNET 上传、反向隧道
+
+### 当前云端大屏
+
+- 新大屏：`/screen-v2/`
+- 旧版 WebUI：`/env`、`/alerts`、`/media`、`/ai`、`/voice`、`/system` 等
+- 公网入口由 Cloudflare Tunnel 提供，地址以实际部署为准（临时隧道重启后 URL 会变化）
+
+---
 
 ## 2. 系统架构
 
-### Raspberry Pi Edge
-```
-Camera
-   ↓
-YOLO26n Detection
-   ↓
-MediaPipe Pose (33 关键点)
-   ↓
-State Recognition (Standing/Sitting/Lying/Fall/Help-Waving)
-   ↓
-DRRM Risk + Ranking
-   ↓
-person_events[{person_id,state,risk_score,priority,bbox}]
-```
-
-### Server / PC Server
-```
-FastAPI (/api/v1/analyze)
-   ↓
-Qwen-VL (场景理解 → vlm_output)
-   ↓
-Qwen LLM (决策建议 → llm_output)
-   ↓
-Agent (Planner→Executor→Tools)
-   ↓
-DingTalk / SQLite / OSS
-```
-
-### Voice（语音）
-```
-(simulated button / GPIO interface 预留)
-   ↓
-Recorder
-   ↓
-ASR
-   ↓
-VoiceAssistant
-   ↓
-TTS
-   ↓
-Speaker
+```text
+┌──────────────────────── Raspberry Pi 5 ────────────────────────┐
+│  OV5647 Camera (1280x720)  DS18B20 温度  DHT11 湿度（可选）     │
+│  L298N + 直流风扇（GPIO27 控制）                               │
+│   ↓                                                             │
+│  webui FastAPI :8081                                            │
+│    ├─ 摄像头 / YOLO / MediaPipe / 状态 / DRRM 风险 / 排序        │
+│    ├─ /stream.mjpg（局域网 MJPEG）                              │
+│    ├─ /api/frame.jpg（云端低码率最新帧快照）                     │
+│    ├─ /api/fan（GPIO27 风扇控制）                               │
+│    └─ /api/observe、/api/readings、/api/alerts ...              │
+│   ↓                                                             │
+│  OneNET MQTT 上传（温度）                                       │
+│   ↓                                                             │
+│  Pi 主动 SSH 反向隧道 -R 127.0.0.1:19090:127.0.0.1:8081          │
+└────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌──────────────────────── ECS 云端 FastAPI ──────────────────────┐
+│  cloud.app:app :8081（127.0.0.1）                              │
+│    ├─ OneNET 拉取写入 SQLite / 高温告警状态机                    │
+│    ├─ Pi 代理：observe / stream / media / snapshots / AI / 语音  │
+│    ├─ 风扇非阻塞代理：缓存状态 + 后台调用 Pi                     │
+│    ├─ /api/frame.jpg 最新帧代理                                 │
+│    └─ 静态页面：/screen-v2/ 与旧版 WebUI                        │
+│   ↓                                                             │
+│  Cloudflare Tunnel → 公网 HTTPS 大屏                            │
+└────────────────────────────────────────────────────────────────┘
 ```
 
-> 注：实体 GPIO 按钮目前**没有接线**；当前 Demo 使用**模拟按钮**触发完整语音链路。
+### 边缘端（Raspberry Pi 5）
 
-## 3. Edge-Cloud / Server 协同设计
+- **摄像头**：OV5647，1280×720 @15fps
+- **视觉链路**：YOLO26n 检测 → MediaPipe Pose 33 关键点 → 五状态识别（Standing / Sitting / Lying / Fall / Help-Waving）→ DRRM 风险评分与救援排序
+- **传感器**：DS18B20 温度；DHT11 湿度（GPIO17，读取失败时仅丢湿度，不影响温度）
+- **风扇**：L298N + 直流风扇，GPIO27 逻辑控制；4 节 5 号电池（6V）独立给电机供电
+- **webui**：单进程 FastAPI，提供摄像头流、感知结果、传感器、风扇、告警、语音和 AI 代理；启动失败时摄像头可降级 demo 帧源
 
-**Raspberry Pi（边缘）负责**：图像采集、YOLO 检测、MediaPipe 姿态、五状态识别、DRRM 风险计算、救援排序、语音输入输出接口（录音/播放）。
+### 云端（ECS）
 
-**Server / PC Server 负责**：VLM 场景理解、LLM 决策建议、Agent 规划与执行、SQLite 持久化、DingTalk 报警、OSS 图片。
+- **FastAPI**：`cloud/app.py`，默认监听 `127.0.0.1:8081`
+- **SQLite**：`DRRM_DB`，默认 `/opt/iot-cloud/data/drrm.db`
+- **OneNET 接入**：`cloud/ingest.py` 使用产品 AccessKey（旧版 secure-auth `2018-10-31`）轮询设备属性，写入 `readings` 并驱动高温告警状态机
+- **Pi 代理**：`cloud/camera.py` 登录 Pi webui 会话，代理摄像头、媒体、快照、AI、语音
+- **风扇代理**：`cloud/fan_proxy.py` 后台刷新状态、内存缓存、POST 后台执行，避免公网隧道等待导致按钮超时
+- **大屏**：`screen/` Nuxt 3 SPA，构建产物挂载在 `/screen-v2/`
 
-两者经 HTTP `POST /api/v1/analyze` 交换：Pi 上传 JPEG + person_events；Server 返回 llm_output + snapshot_url + environment_severity。
-（"Server"指本项目内的 PC 服务器，非已上线云平台。）
+---
 
-## 4. 核心功能
+## 3. 核心功能
 
-### Vision Perception
-- **YOLO26n**：对人员/救援员检测（`models/disaster_best.pt`），输出 bbox 与类别。
-- **MediaPipe Pose**：人体 33 关键点。
-- **State Recognition**：五状态识别 + 确定性仲裁。
+### 3.1 实时监控与大屏
 
-### DRRM Risk Assessment
-- `risk_score`（0~1），`priority`（HIGH / MEDIUM / LOW），及救援 `ranking`。
-- 人员状态→优先级：Fall/Help-Waving→HIGH、Lying→MEDIUM、Sitting/Standing→LOW。
+- `/screen-v2/`：左侧人员统计、风险等级、最新告警；中间灾害航拍底图 + 真实摄像头 + 救援任务；右侧环境温度趋势 + 语音问答；顶部状态栏含风扇开关
+- 局域网摄像头：`/stream.mjpg` MJPEG 实时流（带检测标注）
+- 公网摄像头：`/api/frame.jpg` 最新 JPEG 快照轮询；新大屏自动并发拉取、只显示最新帧，避免弱网旧帧积压
+- `webui/sources.py` 直接取 `CameraService.latest()` 最新帧，避免 24 帧 FIFO 队列造成约 1.6 秒旧帧延迟
 
-### VLM（Qwen-VL）
-- 状态：**已完成真实 API 接入**（Provider=`qwen`，DashScope compatible-mode，`VLM_API_KEY`）。
-- 输入图片 → 输出 `vlm_output`（scene_type / overall_severity / hazards）。
-- `mock` 仅用于测试/离线验证。
+### 3.2 风扇远程控制
 
-### LLM（Qwen）
-- 状态：**已完成真实 API 接入**（Provider=`qwen`，`LLM_API_KEY`）。
-- 输入 vlm_output + person_events → 输出 `llm_output`（event_summary / rescue_suggestions / task_proposals），并提供 `ask` 对话。
-- **LLM 输出"建议"，不直接控制报警**；最终动作由 Agent 规则约束落地。
-- `mock` 仅用于测试/离线验证。
+- 树莓派：`webui/fan.py` 使用 `gpiozero` 控制 BCM GPIO27；默认关闭，重启后不会自转；GPIO 占用失败会自动重试
+- 云端：`GET /api/fan` 返回缓存状态；`POST /api/fan` 立即返回并后台调用树莓派
+- 大屏右上角按钮按**动作**显示：停转时“风扇 打开”，转动时“风扇 关闭”
 
-### Agent
-- Planner / Executor / Memory / Alarm Fusion（`_apply_alarm_fusion`）。
-- 说明：Agent 综合"人员风险 + 环境风险"（person/environment 两类、带 `alert_type`），通过**规则约束**执行最终动作（报警/记录/二次确认/冷却），不直接执行危险决策。
+接线摘要（详细说明见文档/历史记录）：
 
-### Communication
-- DingTalk webhook 报警（卡片标题随 alert_type：person→🚨灾害报警 / environment→🚨环境高风险报警）。
-- OSS 图片（含私网 /snapshots/* 图下载后上传）；person/environment `alert_type` 字段隔离。
+| 连接 | 接到 L298N |
+|---|---|
+| 电池盒正极（4×5 号，6V） | `+12V` |
+| 电池盒负极 | `GND`，并与扩展板 GND 共地 |
+| 风扇两根线 | `OUT1` / `OUT2` |
+| 扩展板 `P27`（BCM27） | `IN1` |
+| 扩展板 `GND` | `IN2` |
+| 扩展板 `3.3V` | 悬空不接 |
+| `ENA` 跳线帽 | 保持插着（板上 5V） |
+| L298N `+5V` | 空着，不接电池 |
 
-### Voice Interaction
-- 软件链路已完成：button interface（模拟）→ recorder → ASR → VoiceAssistant → TTS → Speaker。
-- 注：当前 Demo 用**模拟按钮**触发；**真实 GPIO 按钮后续接入**（接口已预留）。
+树莓派使用独立 USB-C 供电，电池只给 L298N 电机电源；**禁止**把电池电压接到树莓派 GPIO 或 5V。
 
-## 5. 数据流程
-```
-Camera → YOLO → State → Risk → person_events
-   ↓ (POST /api/v1/analyze)
-VLM(Qwen-VL) → vlm_output
-   ↓
-LLM(Qwen) → llm_output
-   ↓
-Agent (推理) → Alarm Fusion(person/environment)
-   ↓
-DingTalk 报警 + SQLite 落库
-```
-语音：按钮 → 录音 → ASR → VoiceAssistant → 回复文本 → TTS → Speaker。
+### 3.3 环境监测与告警
 
-## 6. 部署方式
-- **先启动 Server / PC Server**：
-  ```
-  python -m uvicorn server.api:app --host 0.0.0.0 --port 8000
-  ```
-- **后启动 Raspberry Pi Edge**：
-  ```
-  python src/edge_client.py
-  ```
-- 演示重置脚本：`scripts/demo_reset.sh`。
+- OneNET 温度上传与云端轮询
+- 高温两级阈值与恢复状态机（`config/edge.yaml`：默认 40°C / 50°C，恢复 36°C）
+- SQLite 表：`readings`、`sensor_alerts`、`sensor_fault_events`、`sensor_status`、`events`、`persons`、`tasks`、`agent_logs`、`media_evidence` 等
 
-## 7. 环境变量
-按 `config/.env.example` 配置（项目**只读取进程环境变量**，不自动加载 .env；密钥不提交 git）：
-- `VLM_API_KEY`（Qwen-VL）、`LLM_API_KEY`（Qwen）
-- `VLM_PROVIDER` / `LLM_PROVIDER`（qwen）及 `VLM_BASE_URL` / `LLM_BASE_URL` / 模型名
-- `DINGTALK_WEBHOOK`、`COMMUNICATION_CHANNEL`
-- `STORAGE_BASE_URL`（snapshot 访问前缀）
-- ASR/TTS 相关：`VOICE_PROVIDER` / `VOICE_ASR_PROVIDER` / `VOICE_TTS_PROVIDER`、`ASR_API_KEY`/`ASR_BASE_URL`、`TTS_API_KEY` 等
+### 3.4 多模态 AI、Agent 与语音
 
-## 8. 当前实现状态
+- VLM（Qwen-VL）场景理解
+- LLM（Qwen）救援建议与任务提案
+- Agent：Planner / Executor / Memory / Alarm Fusion，规则约束下执行告警、记录、二次确认、冷却
+- 语音链路：录音 → ASR → VoiceAssistant → TTS；当前 Demo 使用模拟按钮，实体 GPIO 按钮接口预留
+- 钉钉 Webhook 报警、OSS 图片（可选）
 
-### ✅ 已实现
-- YOLO26n 检测
-- MediaPipe Pose（33 关键点）
-- 五状态识别（Standing/Sitting/Lying/Fall/Help-Waving）
-- DRRM 风险评估 + Ranking
-- Edge 感知管线（edge_perception / edge_client）
-- FastAPI Server（/api/v1/analyze 等）
-- Qwen-VL 真实 API 接入
-- Qwen LLM 真实 API 接入
-- Agent / Planner / Executor / Memory / Alarm Fusion（person/environment）
-- DingTalk 报警 + OSS 图片
-- SQLite（events/tasks/persons/agent_logs）
-- 语音软件链路（button 接口/recorder/ASR/Assistant/TTS/Speaker）
+### 3.5 数据持久化与复盘
 
-### ⚠️ 部分实现
-- GPIO 实体按钮接入（当前 Demo 用**模拟按钮**；接口已预留，后续可直接接物理按键）
-- ASR/TTS `live` 依赖（需 API key/联网）
-- map/weather 在线服务（需 key/联网）
+- 云端 SQLite 汇聚温度、告警、人员事件、任务、媒体取证
+- 旧版 WebUI 提供环境、告警、媒体、AI、语音、系统页面
+- PC 端复盘导出作为独立功能/其他比赛内容维护，不在当前主分支默认启用
 
-### 🔮 Future Work
-- GPS / 高德定位
-- Static Lying（时序）
-- 时序状态机
-- 多机协同
-- SceneContext 增强
+---
 
-## 9. 限制说明
-- 大模型输出需经过 Agent 规则融合（Alarm Fusion / 二次确认 / 冷却），**不直接自动执行危险决策**。
-- 当前定位**不是 GPS 系统**（坐标/地址为 mock 或占位）。
-- 当前按钮**不是实体硬件接入**（Demo 用模拟按钮）。
-- 真机 ASR/TTS、map/weather 等在线能力依赖对应 API key 与网络。
+## 4. 目录结构
 
-## 10. 仓库结构
-
-```
-src/          端侧感知与业务（检测、姿态、状态识别、DRRM 风险评分与救援排序）
-server/       Gateway 与推理服务（FastAPI、VLM/LLM、Agent、告警下发、OSS）
+```text
+cloud/        云端 FastAPI：OneNET 拉取、告警、Pi 代理、风扇代理、静态大屏
+screen/       新大屏 Nuxt 3 源码（构建产物 screen/.output/public 不入库）
+webui/        树莓派 WebUI：摄像头、感知管线、帧流、传感器、风扇、静态旧页面
+src/          端侧核心：检测、姿态、状态、DRRM 风险、Agent、OneNET、数据库
+server/       原 Gateway / S4 数据查询与推理服务
 miniprogram/  微信小程序（态势展示与告警查看）
-config/       引脚与阈值配置、环境变量模板
-docs/         接口、部署与验收记录
-deploy/       systemd 部署单元
-scripts/      联调与演示脚本
-tools/        验收与测试工具
-schemas/      出入参契约
+config/       阈值、引脚、模型等配置
+deploy/       systemd 单元、树莓派 OneNET/反向隧道脚本
+docs/         部署、接口、设计说明
+scripts/      联调、构建、演示脚本
 tests/        单元与联调测试
-data/         小样例数据（原始数据集不入库）
+models/       模型权重（不入库，随附件包提供）
+data/         小样例数据与运行时数据库（数据库/媒体不入库）
 ```
 
-> **模型权重**：`models/disaster_best.pt` 因 `.gitignore` 排除 `*.pt` 与 `models/`，不在仓库内，
-> 随参赛 ZIP 的 `models/` 目录一同提交。
->
-> **分支说明**：`main` 为参赛提交快照（含端侧、服务端与小程序）；历史开发过程保留在
-> `feature/v4.0-*` ~ `feature/v4.5-*` 等分支，不影响复现。
+---
 
-## 11. 许可与使用范围
+## 5. 部署与启动
+
+### 5.1 树莓派
+
+首次准备脚本（仓库内 `deploy/pi/`）：
+
+```bash
+cp deploy/pi/onenet_publish_loop.py /home/pi/
+cp deploy/pi/start_onenet_upload.sh /home/pi/
+cp deploy/pi/start_reverse_tunnel.sh /home/pi/start_drrm_tunnel.sh
+chmod +x /home/pi/start_onenet_upload.sh /home/pi/start_drrm_tunnel.sh
+```
+
+手动启动：
+
+```bash
+cd /home/pi/Disaster_Rescue_DRRM_V4.4_B
+
+# 1) webui：摄像头 + 感知 + 传感器 + 风扇接口
+nohup bash start_webui.sh > /tmp/webui.log 2>&1 &
+
+# 2) OneNET 温度上传
+nohup bash /home/pi/start_onenet_upload.sh > /tmp/onenet.log 2>&1 &
+
+# 3) 树莓派主动连接 ECS 的反向隧道（断线自动重连）
+nohup setsid bash /home/pi/start_drrm_tunnel.sh < /dev/null > /tmp/drrm_tunnel.log 2>&1 &
+```
+
+树莓派启动前需要一把已授权到 ECS 的专用 SSH key（默认 `/home/pi/.ssh/drrm_tunnel_ed25519`），ECS 侧限制只允许 `127.0.0.1:19090` 远程监听。
+
+### 5.2 开机自启（树莓派 systemd）
+
+仓库 `deploy/systemd/` 提供三个单元：
+
+- `drrm-webui.service`
+- `drrm-onenet.service`
+- `drrm-tunnel.service`
+
+启用：
+
+```bash
+sudo cp deploy/systemd/drrm-webui.service \
+        deploy/systemd/drrm-onenet.service \
+        deploy/systemd/drrm-tunnel.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now drrm-webui drrm-onenet drrm-tunnel
+```
+
+管理：
+
+```bash
+systemctl status drrm-webui drrm-onenet drrm-tunnel
+sudo systemctl restart drrm-webui
+journalctl -u drrm-webui -n 50 --no-pager
+```
+
+ECS 侧 `drrm-cloud.service` 也应设置 `enabled`；Cloudflare quick tunnel 目前按需手动运行，重启后公网 URL 可能变化。
+
+### 5.3 云端 ECS
+
+```bash
+cd /opt/iot-cloud/Disaster_Rescue_DRRM
+pip install -r cloud/requirements.txt
+python -m uvicorn cloud.app:app --host 127.0.0.1 --port 8081 --workers 1
+```
+
+环境文件默认读取 `/etc/drrm-cloud.env`（可用 `CLOUD_ENV_FILE` 覆盖）。
+
+### 5.4 公网访问
+
+在 ECS 上运行 Cloudflare Tunnel，把 `127.0.0.1:8081` 暴露为 HTTPS：
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8081 --no-autoupdate
+```
+
+输出的 `https://*.trycloudflare.com` 地址即为公网入口；登录后访问 `/screen-v2/`。临时隧道 URL 在重启后会变化，正式比赛/演示建议使用命名隧道或固定域名。
+
+---
+
+## 6. 环境变量
+
+密钥和密码不要提交 Git，使用服务器上的 env 文件/进程环境变量。
+
+### 云端（`/etc/drrm-cloud.env`）
+
+| 变量 | 说明 |
+|---|---|
+| `WEBUI_PASSWORD` | 云端 WebUI 登录密码 |
+| `DRRM_DB` | SQLite 路径，如 `/opt/iot-cloud/data/drrm.db` |
+| `ONENET_PRODUCT_ID` / `ONENET_DEVICE_NAME` | OneNET 产品与设备名 |
+| `ONENET_PRODUCT_ACCESS_KEY` | 产品 AccessKey（不是项目 KEY） |
+| `ONENET_API_BASE` | 默认 `https://iot-api.heclouds.com` |
+| `ONENET_SENSOR_ID` | 默认 `ds18b20-01` |
+| `ONENET_POLL_SECONDS` / `ONENET_OFFLINE_SECONDS` / `ONENET_HISTORY_HOURS` | 轮询/离线/历史范围 |
+| `PI_WEBUI_BASE` | Pi 隧道地址，默认 `http://127.0.0.1:19090` |
+| `PI_WEBUI_PASSWORD` | Pi webui 登录密码（代理使用） |
+
+### 树莓派
+
+| 变量/文件 | 说明 |
+|---|---|
+| `WEBUI_PASSWORD` | Pi webui 登录密码 |
+| `FAN_GPIO_PIN` | 风扇 GPIO，默认 `27` |
+| `VLM_API_KEY` / `LLM_API_KEY` | Qwen-VL / Qwen LLM |
+| `DINGTALK_WEBHOOK` | 钉钉告警机器人 |
+| `ONENET_CONFIG` / `ONENET_PRODUCT_ID` / `ONENET_DEVICE_NAME` / `ONENET_DEVICE_KEY_FILE` | OneNET MQTT 配置 |
+| `TTS_API_KEY` / `ASR_API_KEY` | 语音服务（通常与 VLM key 共用） |
+
+详细变量名见 `deploy/systemd/edge.env.example`、`config/` 和启动脚本。
+
+---
+
+## 7. 当前实现状态
+
+### 已实现
+
+- 树莓派真实摄像头采集、感知、风险排序
+- 云端 FastAPI、SQLite、OneNET 拉取与高温告警
+- 新大屏 `/screen-v2/`：灾害航拍地图、真实摄像头、人员/风险/告警/任务/环境/语音
+- 公网快照轮询摄像头 + 局域网 MJPEG
+- 风扇远程控制（云端非阻塞代理 + GPIO27）
+- 反向 SSH 隧道（树莓派主动连接 ECS）
+- 树莓派 webui / OneNET / 隧道 systemd 开机自启
+- VLM/LLM/Agent/语音/钉钉/OSS 等原有能力
+- 微信小程序源码
+
+### 已知限制
+
+- 公网大屏摄像头使用低码率快照轮询，约 1–2 帧/秒，受 Cloudflare 临时隧道延迟影响
+- 带检测标注的视频流约 3fps（Pi 5 推理速度限制），不是 15fps 原始画面
+- 风扇为远程手动控制，不是自动温控
+- Cloudflare quick tunnel URL 重启会变化；正式提交建议固定域名
+- 地图为真实灾害航拍底图（FEMA / Public Domain，示意位置），未接入真实 GPS 坐标
+- 摄像头/告警在实验室演示环境拍摄，不冒充真实灾区
+- 实体语音按钮未接入；当前使用模拟按钮
+- 模型权重、数据库、运行日志、env、媒体证据不入库
+
+---
+
+## 8. 分支与版本
+
+- `main`：当前对外提交/展示分支，已包含云端、大屏、WebUI、风扇、摄像头与开机自启
+- 历史开发分支保留在 `feature/*`，便于追溯
+- 版本标签：
+  - `v4.4-new`：带新大屏/风扇/公网快照的版本快照
+  - `v4.4-autostart`：增加树莓派 systemd 自启单元的版本标签
+  - 后续更新可基于 `main` 重新打标签
+
+---
+
+## 9. 许可与使用范围
 
 - 本项目整体以 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布，全文见仓库根目录 `LICENSE`。
 - 说明：检测框架采用 Ultralytics YOLO（AGPL-3.0），本项目未修改其框架源码，权重与业务代码独立；按 AGPL-3.0 要求，使用该框架的衍生作品需以同等许可开放源码，故本仓库整体采用 AGPL-3.0。
