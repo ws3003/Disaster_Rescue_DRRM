@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM WebUI · 告警中心</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/dv-native/dv-native.css">
+</head>
+<body>
+  <div id="navHost"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">DRRM</span>
+      <div class="title-wrap">
+        <h1>告警中心</h1>
+        <div class="subtitle">人员告警 + 传感器环境告警 <code v1>③</code></div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="alertCount">共 0 条</span>
+      <button id="clearAlerts" type="button" class="btn btn-danger">清空告警</button>
+    </div>
+  </header>
+
+  <main class="alerts-layout">
+    <section class="tabs">
+      <button class="tab active" data-cat="">全部</button>
+      <button class="tab" data-cat="person">人员告警</button>
+      <button class="tab" data-cat="sensor_environment">环境告警</button>
+    </section>
+
+    <section class="card" data-dv-frame>
+      <div class="table-x">
+      <table class="alerts">
+        <thead>
+          <tr><th>时间</th><th>类型</th><th>严重度</th><th>内容</th><th>状态</th><th>送达</th></tr>
+        </thead>
+        <tbody id="rows">
+          <tr class="empty-row"><td colspan="6">加载中…</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <div class="pager">
+        <button id="prev" type="button">‹ 上一页</button>
+        <span id="pageInfo">—</span>
+        <button id="next" type="button">下一页 ›</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 详情抽屉 -->
+  <div id="drawer" class="drawer hidden">
+    <div class="drawer-panel card" data-dv-frame>
+      <div class="drawer-head">
+        <h2>告警详情 + 关联</h2>
+        <button id="drawerClose" type="button">×</button>
+      </div>
+      <div id="drawerBody" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/nav.js"></script>
+  <script src="/static/ui.js"></script>
+  <script src="/static/vendor/dv-native/dv-native.js"></script>
+  <script src="/static/alerts.js"></script>
+</body>
+</html>

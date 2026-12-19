@@ -1,0 +1,253 @@
+/* =====================================================================
+ * dv-native.css —— DRRM WebUI · 大屏视觉原生壳（免框架 / 纯 CSS+SVG 角标）
+ * ---------------------------------------------------------------------
+ * 设计参照 DataV-Team/DataV（MIT）的指挥中心大屏观感，本文件为原生重写：
+ * 只做"壳层换肤"（背景/辉光/边框/角标/字体/时钟/翻牌），不动任何业务
+ * 功能与布局。所有规则尽量挂在既有选择器上，加载于 style.css 之后生效。
+ * ===================================================================== */
+
+:root {
+  --dv-cyan: #38bdf8;            /* 主辉光青 */
+  --dv-green: #4ade80;
+  --dv-amber: #fbbf24;
+  --dv-red: #f87171;
+  --dv-grid: rgba(56, 189, 248, .05);   /* 网格线 */
+  --dv-grid-sz: 46px;
+  --dv-line: rgba(56, 189, 248, .30);   /* 面板描边 */
+  --dv-corner: rgba(56, 189, 248, .95); /* 角标 */
+}
+
+/* ---------- ① 全屏深蓝指挥中心背景：渐变辉光 + 细网格（叠加在一个 background 上） ---------- */
+body {
+  background-image:
+    linear-gradient(var(--dv-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--dv-grid) 1px, transparent 1px),
+    radial-gradient(1200px 620px at 50% -12%, rgba(56, 189, 248, .16), transparent 62%),
+    radial-gradient(1400px 760px at 108% 112%, rgba(24, 120, 190, .14), transparent 55%),
+    linear-gradient(180deg, #0b1a2e 0%, #10233c 52%, #0b1a2e 100%);
+  background-size:
+    var(--dv-grid-sz) var(--dv-grid-sz),
+    var(--dv-grid-sz) var(--dv-grid-sz),
+    auto, auto, auto;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+  background-attachment: fixed;
+}
+
+/* ---------- ② 顶栏「指挥条」 ---------- */
+.topbar {
+  background: linear-gradient(180deg, rgba(11, 26, 46, .96), rgba(16, 35, 60, .88));
+  border-bottom: 1px solid rgba(56, 189, 248, .38);
+  box-shadow: 0 2px 18px rgba(56, 189, 248, .10), inset 0 -1px 0 rgba(56, 189, 248, .18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.topbar h1 { color: var(--fg); letter-spacing: 1px; text-shadow: 0 0 14px rgba(56, 189, 248, .35); }
+.brand .logo {
+  color: var(--dv-cyan);
+  text-shadow: 0 0 12px rgba(56, 189, 248, .60);
+  border: 1px solid rgba(56, 189, 248, .45);
+  background: rgba(56, 189, 248, .10);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  box-shadow: 0 0 16px rgba(56, 189, 248, .18), inset 0 0 10px rgba(56, 189, 248, .10);
+}
+.topbar .chip { border-color: rgba(56, 189, 248, .25); }
+.topbar .chip.off, .topbar .chip.dim { border-color: var(--line); }
+
+/* 顶栏数字时钟（由 dv-native.js 自动注入） */
+.chip.dv-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  letter-spacing: 1px;
+  text-shadow: 0 0 8px rgba(56, 189, 248, .35);
+}
+
+/* ---------- ③ 面板发光框架 + 四角角标（真移植 border-box-8 宿主样式，SVG 由 JS 注入） ---------- */
+.dv-frame { position: relative; }
+.dv-border-box-8 { position: relative; width: 100%; height: 100%; }
+.dv-border-box-8 .dv-border-svg-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+/* decoration-1（真移植 DataV 点阵装饰条）宿主样式 */
+.dv-decoration-1 { width: 100%; height: 100%; }
+.dv-decoration-1 svg { transform-origin: left top; }
+
+/* 内容面板统一加辉光描边（覆盖 style.css 同类规则） */
+.card, .panel, .screen, .drawer-panel, .login-card {
+  border-color: var(--dv-line);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, .06),
+              0 10px 30px rgba(2, 10, 22, .35),
+              0 0 22px rgba(56, 189, 248, .07);
+}
+#mediaGrid { border-radius: 12px; }
+
+/* 分区标题发光 */
+.section-title { letter-spacing: .5px; color: var(--fg); text-shadow: 0 0 10px rgba(56, 189, 248, .25); }
+
+/* ---------- ④ 数字翻牌（dv-flop）：大号发光数字 ---------- */
+.dv-flop {
+  font-variant-numeric: tabular-nums;
+  color: var(--dv-cyan);
+  text-shadow: 0 0 14px rgba(56, 189, 248, .55), 0 0 28px rgba(56, 189, 248, .25);
+  transition: filter .2s;
+}
+.stat-val { font-size: 40px; line-height: 1.1; }
+.stat-val.small { font-size: 15px; color: var(--dim); }
+
+/* ---------- ⑤ 告警语义：红色角标/文字保留原语义色，仅增强辉光 ---------- */
+.alert-card { border-width: 1px; }
+.alert-card:hover { box-shadow: 0 0 26px rgba(248, 113, 113, .35); }
+
+/* ---------- ⑥ 滚动榜 / 轮播表通用样式（组件见 dv-native.js DRMM_DV.scrollBoard） ---------- */
+.dv-sb { position: relative; overflow: hidden; }
+.dv-sb-mask::after, .dv-sb-mask::before {
+  content: ""; position: absolute; left: 0; right: 0; height: 26px; pointer-events: none; z-index: 3;
+}
+.dv-sb-mask::before { top: 0; background: linear-gradient(180deg, var(--panel), transparent); }
+.dv-sb-mask::after { bottom: 0; background: linear-gradient(0deg, var(--panel), transparent); }
+.dv-sb-row {
+  display: grid; align-items: center; gap: 8px;
+  padding: 6px 10px; margin-bottom: 4px;
+  font-size: 12px; line-height: 1.4; color: var(--fg);
+  background: linear-gradient(90deg, rgba(56, 189, 248, .10), transparent 70%);
+  border-left: 2px solid var(--dv-cyan);
+  border-radius: 4px;
+  transition: background .2s, transform .2s;
+}
+.dv-sb-row:hover { background: rgba(56, 189, 248, .16); transform: translateX(3px); }
+.dv-sb-col.dim { color: var(--dim); }
+.dv-sb-col.num { font-variant-numeric: tabular-nums; color: var(--dv-cyan); text-shadow: 0 0 8px rgba(56, 189, 248, .4); }
+.dv-sb-col.hot { color: var(--dv-red); }
+
+/* ---------- ⑦ 底部跑马灯（可选，组件见 DV.ticker） ---------- */
+.dv-ticker {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 90;
+  background: rgba(11, 26, 46, .92);
+  border-top: 1px solid rgba(56, 189, 248, .35);
+  color: var(--fg); font-size: 12px; line-height: 2.2;
+  white-space: nowrap; overflow: hidden;
+}
+.dv-ticker .dv-ticker-in {
+  display: inline-block; padding-left: 100%;
+  animation: dvMarquee 26s linear infinite;
+  text-shadow: 0 0 8px rgba(56, 189, 248, .3);
+}
+.dv-ticker .sep { color: var(--dv-cyan); margin: 0 18px; }
+@keyframes dvMarquee { to { transform: translateX(-100%); } }
+
+/* ---------- ⑧ 动效降级：尊重系统设置 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .dv-ticker .dv-ticker-in { animation: none; white-space: normal; padding-left: 8px; }
+}
+
+/* =====================================================================
+ * ⑨ 大屏字号：整体放大一档（放最后优先覆盖 style.css 的 px 字号）
+ *    让告警/详情/数字一眼可读 —— 指挥大屏的核心诉求
+ * ===================================================================== */
+body { font-size: 16px; line-height: 1.65; }
+.topbar h1 { font-size: 21px; }
+.topbar .subtitle { font-size: 13px; }
+.topbar .chip { font-size: 15px; padding: 7px 14px; }
+.chip-alert { font-size: 17px; font-weight: 800; padding: 8px 18px; }
+.chip-alert.alert-on { font-size: 17px; }
+.section-title { font-size: 18px; margin-bottom: 10px; }
+.card h2 { font-size: 15px; }
+.stat-label { font-size: 16px; }
+.stat-val { font-size: 54px; }
+.stat-val.small { font-size: 18px; }
+.kv td, .meta td { font-size: 15px; }
+table.persons th, table.persons td,
+table.alerts th, table.alerts td { font-size: 15px; padding: 10px 12px; }
+.alert-card .ac-title { font-size: 18px; }
+.alert-card .ac-line { font-size: 15px; }
+.feed-item { font-size: 14px; }
+.pre-box { font-size: 13px; }
+.drawer-body { font-size: 15px; line-height: 1.7; }
+.chat-bubble { font-size: 15px; }
+.media-meta { font-size: 13px; }
+.win-btn, .tab, .btn, .chip-btn, .btn-nav, .pager button {
+  font-size: 15px; padding: 8px 16px;
+}
+.dropzone textarea, .voice-inputs input, .login-card input { font-size: 15px; }
+.login-card h1 { font-size: 24px; }
+.login-sub, .login-hint, .login-msg { font-size: 14px; }
+.compare-verdict { font-size: 15px; }
+
+/* =====================================================================
+ * ⑩ 高危告警横幅（dv-native.js 常驻轮询 · 全页一眼可见 · 点击进告警中心）
+ * ===================================================================== */
+#dvAlertBar {
+  position: fixed; top: 62px; left: 50%; transform: translateX(-50%);
+  z-index: 300; max-width: 94vw;
+  display: none;
+  background: rgba(11, 26, 46, .97); color: var(--fg);
+  border: 1px solid var(--dv-line); border-radius: 999px;
+  padding: 12px 26px; font-size: 18px; font-weight: 800; letter-spacing: .5px;
+  text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 10px 34px rgba(2, 10, 22, .55), 0 0 26px rgba(56, 189, 248, .14);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+#dvAlertBar.on {
+  color: #fff; border-color: var(--dv-red);
+  background: linear-gradient(90deg, rgba(248, 113, 113, .25), rgba(150, 30, 30, .55));
+  animation: dvAlertPulse 1.6s infinite;
+}
+@keyframes dvAlertPulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(248, 113, 113, .40); }
+  50% { box-shadow: 0 0 36px rgba(248, 113, 113, .65); }
+}
+
+/* =====================================================================
+ * ⑪ 语音交互页：解除固定框宽、随大屏一起放大
+ *    根因：style.css 给 .voice-chat/.voice-inputs 写了 max-width:760px，
+ *    页面窗口变大时框不跟着走；且气泡/sys 提示字号偏小。
+ * ===================================================================== */
+.voice-chat { max-width: none; width: 100%; }
+.chat-bubble {
+  font-size: 17px; line-height: 1.75; padding: 16px 20px;
+  max-width: min(92%, 1100px); border-radius: 12px;
+}
+/* "你好…"问候/系统提示：小框大字、贴字居中（框只包住文字即可）
+ * 居中由基础规则的 align-self:center 保证，这里只管收紧尺寸+放大字号 */
+.chat-bubble.sys {
+  font-size: 20px; line-height: 1.5;
+  padding: 8px 16px;
+  max-width: fit-content;
+  text-align: center;
+  color: var(--fg);
+  background: rgba(56, 189, 248, .07);
+  border: 1px solid rgba(56, 189, 248, .26);
+  border-radius: 12px;
+}
+.voice-inputs { max-width: none; width: 100%; }
+.voice-inputs input[type=text] {
+  font-size: 17px; padding: 14px 18px; min-width: 320px; border-radius: 12px;
+}
+.voice-inputs .mic-btn { width: 54px; height: 54px; font-size: 24px; min-width: 54px; }
+.voice-inputs .btn-primary { font-size: 17px; padding: 12px 22px; }
+.rec-indicator { font-size: 15px; }
+/* 语音提示框：盒子收紧凑、字放大（用户反馈"占的位置太大"） */
+#voiceNotice.notice {
+  max-width: fit-content;
+  padding: 6px 14px;
+  font-size: 18px;
+  line-height: 1.4;
+  border-radius: 8px;
+  margin-bottom: 2px;
+}
+
+/* =====================================================================
+ * ⑫ 救援行动看板（首页）：随整体大屏字号一起放大一档
+ * ===================================================================== */
+.board-summary { font-size: 14px; margin-bottom: 10px; }
+.board-summary b { font-size: 16px; }
+.board-summary b.board-hi-num { font-size: 19px; }
+.rank-item { font-size: 14px; padding: 8px 12px; gap: 6px 10px; }
+.rank-item .r-ico { font-size: 18px; }
+.rank-item .r-prio { font-size: 12px; }
+.rank-item .r-advice { font-size: 13px; }
+.hero-strip { padding: 12px 24px; margin: 14px 24px 0; gap: 28px; }
+.hero-num { font-size: 46px; }
+.hero-label { font-size: 14px; }
+.board-note { font-size: 13px; }
+.disp-state, .disp-btn { font-size: 13px; padding: 3px 12px; }

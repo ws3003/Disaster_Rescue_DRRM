@@ -1,0 +1,8 @@
+# Minimal cloud-side dependencies for P1/P2.
+# Do not install the full repository requirements.txt on the 2GB ECS.
+fastapi==0.162.5
+uvicorn==0.54.0
+python-multipart==0.0.32
+PyYAML==6.0.3
+requests==2.34.2
+oss2==2.19.1

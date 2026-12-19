@@ -81,11 +81,16 @@ class VoiceTest(unittest.TestCase):
         self.assertTrue(r["text"])
 
     # 2. mock TTS
+    # 注意：TTS 模式由 VOICE_TTS_PROVIDER 环境变量决定（默认 edge，不随 provider）；
+    # 测试显式置 mock，与 _tts_mode 的真实契约一致。
     def test_mock_tts(self):
-        t = VoiceTool(provider="mock")
-        r = t.run(action="tts", text="当前天气晴")
-        self.assertTrue(r["ok"])
-        self.assertTrue(r["audio_url"].startswith("mock://"))
+        from unittest.mock import patch
+        from src.tools.voice_tool import _VOICE_TTS_PROVIDER_ENV
+        with patch.dict(os.environ, {_VOICE_TTS_PROVIDER_ENV: "mock"}):
+            t = VoiceTool(provider="mock")
+            r = t.run(action="tts", text="当前天气晴")
+            self.assertTrue(r["ok"])
+            self.assertTrue(r["audio_url"].startswith("mock://"))
 
     # 3. VoiceAssistant 完整链路 (fake asr/tts + 既有 responder)
     def test_voice_full_chain(self):
@@ -168,29 +173,25 @@ class VoiceAliyunTest(unittest.TestCase):
                 pass
 
     def test_aliyun_asr_mock_transport(self):
-        from unittest.mock import patch
+        """Aliyun ASR 走 dashscope WebSocket（Recognition.call，本地文件直送，无 OSS）。
+
+        mock 掉 SDK 的 Recognition 类（网络层），不触网即可断言 asr 分支返回文本。
+        """
+        from unittest.mock import Mock, patch
         from src.tools.voice_tool import VoiceTool as VT
-        with patch("requests.post") as mpost, \
-             patch.dict(os.environ, {
-                 _VOICE_ASR_PROVIDER_ENV: "aliyun",
-                 _ASR_API_KEY_ENV: "k",
-                 "STORAGE_BASE_URL": "http://alias",
-             }):
-            class Resp:
-                def raise_for_status(self):
-                    return None
-                def json(self):
-                    return {"output": {"text": "前方有落石，请绕行"}}
-            mpost.return_value = Resp()
-            t = VT()
-            r = t.audio_to_text(self._tmp_wav())
-            self.assertTrue(r["ok"])
-            self.assertEqual(r["provider"], "aliyun")
-            self.assertIn("落石", r["text"])
-            args, kwargs = mpost.call_args
-            self.assertIn("recognition", args[0])
-            urls = kwargs["json"]["input"]["file_urls"]
-            self.assertTrue(urls[0].startswith("http://alias/api/v1/assistant/audio/"))
+        fake_result = {"output": {"sentence": [{"text": "前方有落石，请绕行"}]}}
+        fake_call = Mock(return_value=fake_result)
+        with patch("dashscope.audio.asr.Recognition") as mrec:
+            mrec.return_value.call = fake_call
+            with patch.dict(os.environ, {
+                _VOICE_ASR_PROVIDER_ENV: "aliyun",
+                _ASR_API_KEY_ENV: "k",
+            }):
+                t = VT()
+                r = t.audio_to_text(self._tmp_wav())  # 文件头不合法也不真解析（SDK 被 mock）
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["provider"], "aliyun")
+        self.assertIn("落石", r["text"])
 
 
 if __name__ == "__main__":

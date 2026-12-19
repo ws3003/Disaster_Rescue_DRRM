@@ -32,12 +32,16 @@ _VOICE_TTS_PROVIDER_ENV = "VOICE_TTS_PROVIDER"
 _ASR_API_KEY_ENV = "ASR_API_KEY"
 _ASR_BASE_URL_ENV = "ASR_BASE_URL"
 _ASR_MODEL_ENV = "ASR_MODEL"
-_ASR_DEFAULT_MODEL = "paraformer-v2"
+# 实时语音识别（WebSocket）模型。文件转写(paraformer-v2@OSS URL)实测
+# DashScope 拉不到本机 OSS → FILE_DOWNLOAD_FAILED；HTTP 一句话识别(recognition)
+# 当前账号不支持("current user api does not support http call")。→ 用 WebSocket 实时识别。
+_ASR_DEFAULT_MODEL = "paraformer-realtime-v2"
+_VLM_API_KEY_ENV = "VLM_API_KEY"   # ASR/TTS 与 VLM 共用同一把 DashScope key（用户确认）
 _TTS_API_KEY_ENV = "TTS_API_KEY"
 _TTS_BASE_URL_ENV = "TTS_BASE_URL"
 _TTS_PROVIDER_ENV = "TTS_PROVIDER"
 _TTS_MODEL_ENV = "TTS_MODEL"
-_TTS_DEFAULT_MODEL = "qwen-tts"
+_TTS_DEFAULT_MODEL = "qwen3-tts-flash"   # 旧名 qwen-tts 已下架，换代为本模型
 _TTS_VOICE_ENV = "TTS_VOICE"
 _TTS_DEFAULT_VOICE = "Cherry"
 _VOICE_AUDIO_DIR = "data/audio"
@@ -144,94 +148,142 @@ class VoiceTool(Tool):
             return {"ok": False, "text": "", "error": "ASR service unavailable"}
 
     def _asr_aliyun(self, audio_path: Optional[str] = None) -> Dict[str, Any]:
-        """阿里云 DashScope Paraformer-v2 异步文件转写(paraformer-v2 -> /asr/transcription)。
+        """阿里云 DashScope 实时语音识别（WebSocket, paraformer-realtime-v2）。
 
-        音频 wav 先上传 OSS(复用 src.storage.upload_snapshot) 拿公网 URL,
-        提交异步任务拿 task_id, 轮询 /tasks/{task_id} 至 SUCCEEDED, 再解析文本。
+        用 dashscope.audio.asr.Recognition 直接流式识别本地音频文件（同步 call，一次性出最终文本）。
+        全程只与 DashScope（同 VLM 的 key）通信，不依赖 OSS/URL 下载。
+        输入先做内容嗅探/归一：非 wav 或采样率/声道不符的（如浏览器 MediaRecorder 直传的
+        webm/opus、服务端统一落盘成 .wav 后缀的 blob）先用 ffmpeg 转 16k 单声道 wav 再识别；
+        wav16k 输入走快路径。解析失败/服务失败统一回落 ASR service unavailable。
         """
         try:
-            key = os.environ.get(_ASR_API_KEY_ENV, "").strip()
-            model = os.environ.get(_ASR_MODEL_ENV, "").strip() or _ASR_DEFAULT_MODEL
+            import wave  # 惰性加载
+            import dashscope
+            from dashscope.audio.asr import Recognition, RecognitionCallback
+
+            key = (os.environ.get(_ASR_API_KEY_ENV)
+                   or os.environ.get(_VLM_API_KEY_ENV) or "").strip()  # 与 VLM 共用 DashScope key
+            model = (os.environ.get(_ASR_MODEL_ENV, "").strip() or _ASR_DEFAULT_MODEL)
             if not key:
                 return {"ok": False, "text": "", "error": "ASR service unavailable"}
             if not audio_path or not os.path.exists(audio_path):
                 return {"ok": False, "text": "", "error": "audio file not found"}
-            # 上传 wav 到 OSS(图片已复用同一 OSS; 音频对象前缀 audio/)
-            from src.storage import upload_snapshot
-            up = upload_snapshot(audio_path, prefix="audio")
-            if not up.get("ok"):
-                print("[ASR] OSS upload failed:", up.get("error"))
-                return {"ok": False, "text": "", "error": "ASR service unavailable"}
-            file_url = up.get("url")
 
-            import requests  # 惰性加载
-            import time
-
-            base = "https://dashscope.aliyuncs.com/api/v1"
-            headers = {
-                "Authorization": f"Bearer {key}",
-                "Content-Type": "application/json",
-                "X-DashScope-Async": "enable",
-            }
-            payload = {
-                "model": model,
-                "input": {"file_urls": [file_url]},
-                # 固化格式/采样率, 减少 DashScope 对 URL/音频格式的解析歧义
-                "parameters": {"format": "wav", "sample_rate": 16000},
-            }
-
-            # step1: 提交异步文件转写任务 paraformer-v2 -> /asr/transcription
+            size = 0
             try:
-                resp = requests.post(f"{base}/services/audio/asr/transcription",
-                                     json=payload, headers=headers, timeout=30)
-                resp.raise_for_status()
-            except Exception as exc:  # noqa: BLE001
-                print("[ASR] DashScope submit failed:", exc)
-                return {"ok": False, "text": "", "error": "ASR service unavailable"}
-            data = resp.json()
-            task_id = (data.get("output") or {}).get("task_id")
-            if not task_id:
-                print(f"[ASR] no task_id in submit: {resp.text[:1200]}")
-                return {"ok": False, "text": "", "error": "ASR service unavailable"}
-            print(f"[ASR-TASK] task_id={task_id} status={(data.get('output') or {}).get('task_status')}")
+                size = os.path.getsize(audio_path)
+            except OSError:
+                pass
+            # 诊断：记录到达服务端的音频字节数/嗅探结果（排查“空文件/格式错”问题）
+            print(f"[ASR] size={size} fmt_hint=file:{str(audio_path)[-8:]}")
+            if size == 0:
+                print("[ASR] empty audio file (0 bytes) —— 浏览器端未录到有效音频/上传为空")
+                return {"ok": False, "text": "", "error": "audio file is empty (0 bytes)"}
 
-            # step2: 轮询任务状态(最多 30 次, 间隔 1s)
-            task_url = f"{base}/tasks/{task_id}"
-            status, result = "PENDING", None
-            for _ in range(30):
-                try:
-                    gr = requests.get(task_url, headers=headers, timeout=30)
-                    gr.raise_for_status()
-                except Exception as exc:  # noqa: BLE001
-                    print("[ASR] DashScope poll failed:", exc)
-                    return {"ok": False, "text": "", "error": "ASR service unavailable"}
-                gd = gr.json()
-                status = (gd.get("output") or {}).get("task_status", "PENDING")
-                print(f"[ASR-TASK] task_id={task_id} status={status}")
-                if status == "SUCCEEDED":
-                    result = gd
-                    break
-                if status == "FAILED":
-                    print(f"[ASR] task failed body={gr.text[:1200]}")
-                    return {"ok": False, "text": "", "error": "ASR service unavailable"}
-                time.sleep(1)
-            if status != "SUCCEEDED":
-                print(f"[ASR] task timed out status={status}")
-                return {"ok": False, "text": "", "error": "ASR service unavailable"}
+            fmt, sample_rate, work, tmp = self._prepare_asr_audio(audio_path)
+            try:
+                dashscope.api_key = key
 
-            # step3: 解析文本
-            text = self._extract_asr_text(result)
+                class _CB(RecognitionCallback):
+                    """结果从 call() 返回值读取，无需额外回调动作。"""
+
+                rec = Recognition(model=model, format=fmt, sample_rate=sample_rate, callback=_CB())
+                result = rec.call(str(work))
+                text = self._extract_asr_text(result)
+            finally:
+                if tmp:
+                    # 只清理归一化产生的临时 wav，绝不删原始上传文件
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
             if not text:
-                print(f"[ASR] no text in result body={str(result)[:1200]}")
+                print(f"[ASR] no text in result status={getattr(result, 'status_code', '?')}")
                 return {"ok": False, "text": "", "error": "ASR service unavailable"}
             return {"ok": True, "text": text, "provider": "aliyun"}
         except Exception as exc:  # noqa: BLE001 — 真实服务失败不冒泡
             print("[ASR-ERROR] exception:", exc)
-            print("[ASR] exception:", exc)
             return {"ok": False, "text": "", "error": "ASR service unavailable"}
 
+    def _prepare_asr_audio(self, audio_path: str):
+        """内容嗅探 + 归一化，返回 (fmt, sample_rate, work_path, tmp_path)。
+
+        - 真实 WAV：直接用，采样率取文件头（前端 wav16k 即此快路径）。
+        - 其它容器（webm/opus/ogg/mp4，含被服务端落盘成 .wav 后缀的 MediaRecorder blob）：
+          用 ffmpeg 转成 16k 单声道 wav 临时文件（tmp_path 非空，调用方负责清理）；
+          ffmpeg 缺失/转码失败 → 尽力按 opus 直送（可能失败，fail-closed 由上游兜底）。
+        - 未识别内容 → 尽力当 wav 直送。
+        """
+        import shutil
+        import subprocess
+        import tempfile
+        import wave
+
+        head = b""
+        try:
+            with open(audio_path, "rb") as fh:
+                head = fh.read(16)
+        except OSError:
+            head = b""
+
+        # 1) 真实 RIFF-WAVE → 直接识别，采样率取文件头
+        if head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+            try:
+                with wave.open(audio_path, "rb") as wf:
+                    sr = int(wf.getframerate() or 16000)
+                    print(f"[ASR] sniff=wav sr={sr} ch={wf.getnchannels()}")
+                    return "wav", sr, audio_path, None
+            except Exception:  # noqa: BLE001
+                return "wav", 16000, audio_path, None
+
+        # 2) 已知容器（EBML=webm/mkv、Ogg、MP4）→ ffmpeg 转 16k 单声道 wav
+        sniffed = (head.startswith(b"\x1aE\xdf\xa3") or head.startswith(b"OggS")
+                   or head[4:8] == b"ftyp")
+        if sniffed:
+            label = "webm" if head.startswith(b"\x1aE\xdf\xa3") else ("ogg" if head.startswith(b"OggS") else "mp4")
+            print(f"[ASR] sniff={label} size=已确认非 wav → ffmpeg 转 16k 单声道")
+            ffmpeg = shutil.which("ffmpeg")
+            if ffmpeg:
+                fd, tmp = tempfile.mkstemp(suffix=".wav")
+                os.close(fd)
+                try:
+                    proc = subprocess.run(
+                        [ffmpeg, "-y", "-i", audio_path, "-ar", "16000", "-ac", "1",
+                         "-acodec", "pcm_s16le", "-f", "wav", tmp],
+                        capture_output=True, timeout=90)
+                    if proc.returncode == 0 and os.path.getsize(tmp) > 0:
+                        return "wav", 16000, tmp, tmp
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+            # 无 ffmpeg / 转码失败：尽力按 opus 直送（可能失败，fail-closed）
+            return "opus", 16000, audio_path, None
+
+        # 3) 未识别（干净录音字节/测试假数据）→ 尽力当 wav 直送
+        return "wav", 16000, audio_path, None
+
     def _extract_asr_text(self, data: Any) -> str:
-        """从 DashScope 一句话识别响应取 text(尽力尝试多字段)。"""
+        """从 ASR 结果取 text(尽力尝试多种返回值形态)。
+
+        兼容:
+          - dashscope 实时识别 RecognitionResult: output.sentence[].text(拼接)
+          - 常见 dict: {"output": {"text"/"sentence"/"sentences"/"paragraphs"}}
+          - 旧结构: {"result": [{"transcription": {"text"}}]} 等
+        """
+        if data is None:
+            return ""
+        # RecognitionResult 对象(WebSocket 实时识别): 有 get_sentence()
+        getter = getattr(data, "get_sentence", None)
+        if callable(getter):
+            try:
+                segs = getter()
+                if segs:
+                    return self._join(segs if isinstance(segs, list) else [segs])
+            except Exception:  # noqa: BLE001
+                pass
         if not isinstance(data, dict):
             return ""
         # 常见: {"output": {"text": ...}} / {"result": [{"transcription": {"text": ...}}]}
@@ -239,12 +291,10 @@ class VoiceTool(Tool):
         if isinstance(out, dict):
             if out.get("text"):
                 return str(out["text"])
-            # paraformer-v2: text 在 output.sentence[].text / output.paragraphs[].text
-            if out.get("sentences") or out.get("sentence"):
-                segs = out.get("sentences") or out.get("sentence")
-                return self._join(segs)
-            if out.get("paragraphs"):
-                return self._join(out.get("paragraphs"))
+            # realtime/paraformer: text 在 output.sentence[].text / sentences / paragraphs
+            for k in ("sentence", "sentences", "paragraphs"):
+                if out.get(k):
+                    return self._join(out[k])
         result = data.get("result")
         if isinstance(result, dict) and isinstance(result.get("transcription"), dict):
             t = result["transcription"].get("text")
@@ -258,59 +308,6 @@ class VoiceTool(Tool):
                         return str(tr["text"])
                     if r.get("text"):
                         return str(r["text"])
-        if data.get("text"):
-            return str(data["text"])
-
-        # 旧结构无文本 -> 尝试 paraformer-v2 异步结果里的 transcription_url
-        tu = self._find_transcription_url(data)
-        if tu:
-            # ==== TEMP DEBUG (定位后移除) ====
-            print("[ASR-TRANSCRIPTION] url=", tu)
-            try:
-                import requests  # 惰性加载
-                r = requests.get(tu, timeout=30)
-                r.raise_for_status()
-                t = self._parse_transcripts(r.json())
-            except Exception as exc:  # noqa: BLE001
-                print("[ASR] transcription fetch failed:", exc)
-                t = ""
-            if t:
-                # ==== TEMP DEBUG (定位后移除) ====
-                print("[ASR-TRANSCRIPTION] text=", t)
-                return t
-        return ""
-
-    @classmethod
-    def _find_transcription_url(cls, obj: Any) -> str:
-        """深度优先查找首个 transcription_url(paraformer-v2 异步结果)。"""
-        if isinstance(obj, dict):
-            for k, v in obj.items():
-                if k == "transcription_url" and isinstance(v, str) and v:
-                    return v
-                found = cls._find_transcription_url(v)
-                if found:
-                    return found
-        elif isinstance(obj, list):
-            for item in obj:
-                found = cls._find_transcription_url(item)
-                if found:
-                    return found
-        return ""
-
-    @classmethod
-    def _parse_transcripts(cls, data: Any) -> str:
-        """解析 DashScope 返回 JSON: transcripts[] / sentences[] / text, 空格拼接。"""
-        if not isinstance(data, dict):
-            return ""
-        for key in ("transcripts", "sentences", "sentence", "paragraphs", "results"):
-            segs = data.get(key)
-            if isinstance(segs, list):
-                parts = []
-                for s in segs:
-                    if isinstance(s, dict) and s.get("text"):
-                        parts.append(str(s["text"]))
-                if parts:
-                    return " ".join(parts)
         if data.get("text"):
             return str(data["text"])
         return ""
@@ -415,10 +412,11 @@ class VoiceTool(Tool):
         调用(会 411); qwen_tts 入口返回 output.audio.url, 不再本地落盘。
         """
         try:
-            key = os.environ.get(_TTS_API_KEY_ENV, "").strip()
+            key = (os.environ.get(_TTS_API_KEY_ENV)
+                   or os.environ.get(_VLM_API_KEY_ENV) or "").strip()  # 与 VLM 共用 DashScope key
             model = os.environ.get(_TTS_MODEL_ENV, "").strip() or _TTS_DEFAULT_MODEL
-            # 兼容旧环境变量: qwen-audio-3.1-tts-flash 需走 qwen_tts 入口, 自动映射
-            if model == "qwen-audio-3.1-tts-flash":
+            # 兼容旧模型名（已下架/换代）→ 归一为新默认，避免 env 残留旧值导致 404
+            if model in ("qwen-tts", "qwen-audio-3.1-tts-flash"):
                 model = _TTS_DEFAULT_MODEL
             voice = os.environ.get(_TTS_VOICE_ENV, "").strip() or _TTS_DEFAULT_VOICE
             if not key:

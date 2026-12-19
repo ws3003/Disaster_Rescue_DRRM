@@ -372,7 +372,7 @@ class X4DetectionService:
         meta: Dict[str, Any] = {"state": state}
         if extra_meta:
             meta.update(extra_meta)
-        record_inference(self.db, result, input_meta=meta)
+        record_inference(self.db, result, input_meta=meta, person_class_ids=PERSON_CLASS_IDS)
 
     def _event_log(self, event: str, output: Dict[str, Any]) -> None:
         """稀疏状态转换事件日志（熔断 enter_cooldown / 恢复 enter_recovery / restored）。

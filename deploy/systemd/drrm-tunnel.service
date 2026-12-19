@@ -1,0 +1,21 @@
+[Unit]
+Description=DRRM Pi to ECS reverse SSH tunnel
+After=network-online.target drrm-webui.service
+Wants=network-online.target drrm-webui.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+Environment=HOME=/home/pi
+ExecStart=/bin/bash /home/pi/start_drrm_tunnel.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=5
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

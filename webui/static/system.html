@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM WebUI · 系统状态</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/dv-native/dv-native.css">
+</head>
+<body>
+  <div id="navHost"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">DRRM</span>
+      <div class="title-wrap">
+        <h1>系统状态</h1>
+        <div class="subtitle">S4-01 真实健康聚合 · 相机/传感器/云端/同步 <code v1>⑦</code></div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="sysOverall">—</span>
+      <button id="reloadSys" type="button" class="btn btn-ghost">刷新</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="notice err hidden" id="sysNotice"></section>
+
+    <section class="sys-grid" data-dv-frame>
+      <div class="card sys-card">
+        <h3>进程 / 运行时</h3>
+        <table class="kv">
+          <tbody>
+            <tr><td>PID</td><td id="pid">—</td></tr>
+            <tr><td>运行时长</td><td id="uptime">—</td></tr>
+            <tr><td>版本</td><td id="version">—</td></tr>
+            <tr><td>帧源</td><td id="source">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card sys-card">
+        <h3>相机 / 感知管线</h3>
+        <table class="kv">
+          <tbody>
+            <tr><td>相机</td><td id="cam">—</td></tr>
+            <tr><td>帧序号</td><td id="pseq">—</td></tr>
+            <tr><td>感知 FPS</td><td id="fps">—</td></tr>
+            <tr><td>成功帧</td><td id="okFrames">—</td></tr>
+            <tr><td>降级帧</td><td id="fbFrames">—</td></tr>
+            <tr><td>最近错误</td><td id="lastErr" class="err">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card sys-card">
+        <h3>E7 传感器</h3>
+        <div id="sensorRows"></div>
+        <div style="margin-top:6px;font-size:11px;color:var(--dim)" id="lastReading">—</div>
+      </div>
+
+      <div class="card sys-card">
+        <h3>云端 X4 / E6</h3>
+        <table class="kv">
+          <tbody>
+            <tr><td>云端推理</td><td id="x4enabled">—</td></tr>
+            <tr><td>端点</td><td id="x4endpoint" style="word-break:break-all">—</td></tr>
+            <tr><td>兜底</td><td id="x4fallback">—</td></tr>
+            <tr><td>最近日志</td><td id="x4last">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card sys-card">
+        <h3>Agent 心跳</h3>
+        <table class="kv">
+          <tbody>
+            <tr><td>最近工具</td><td id="agentTool">—</td></tr>
+            <tr><td>最近时间</td><td id="agentTs">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card sys-card">
+        <h3>C4 同步队列</h3>
+        <div id="outboxRows"></div>
+      </div>
+
+      <div class="card sys-card" style="grid-column: 1 / -1">
+        <h3>数据库（data/drrm.db）</h3>
+        <div id="dbRows" class="filters" style="gap:6px"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/nav.js"></script>
+  <script src="/static/ui.js"></script>
+  <script src="/static/vendor/dv-native/dv-native.js"></script>
+  <script src="/static/system.js"></script>
+</body>
+</html>

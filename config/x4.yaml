@@ -2,10 +2,10 @@
 # 安全默认：enabled=false（未配置真实云端服务时不走云端路径）。
 # cloud_endpoint 为空 = 未接入真实远端；接入需你确认真实服务地址后在此/环境注入。
 x4:
-  enabled: false                        # 是否尝试云端推理
+  enabled: true
   request_timeout_seconds: 8.0          # 单次云端请求超时（不无限重试）
   max_attempts: 1                       # 云端尝试次数（不无限重试）
-  cloud_endpoint: ""                    # 真实云端地址（未配置则缺省禁用/仅 Fake）
+  cloud_endpoint: "http://192.168.0.3:8316/predict"
   model_id: "yolov26l"                  # 云端候选模型标识
   fallback_enabled: true                # 云端失败时回退边缘检测
   cloud_health_enabled: false           # 是否启用云端健康检查前置
@@ -13,5 +13,5 @@ x4:
   probe_short_timeout_seconds: 2.0      # 恢复探测专用短超时（不改变正常推理超时）
   # E6-01 云端选帧（默认关闭；开启后仅 CLOUD_PREFERRED 的选定帧请求云端，本地逐帧兜底）
   frame_selection:
-    enabled: false
+    enabled: true
     interval_seconds: 10.0

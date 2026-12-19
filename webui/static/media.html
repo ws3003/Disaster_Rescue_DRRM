@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM WebUI · 取证档案</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/dv-native/dv-native.css">
+</head>
+<body>
+  <div id="navHost"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">DRRM</span>
+      <div class="title-wrap">
+        <h1>取证档案</h1>
+        <div class="subtitle">E8 告警取证录像/图片 · X5 上传状态机 <code v1>④</code></div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="mediaCount">共 0 条</span>
+      <span class="chip" id="chipFail">失败 0</span>
+      <button id="clearMedia" type="button" class="btn btn-danger">清空档案</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="filters" id="filterRow">
+      <span class="section-title" style="border:none;padding:0">来源</span>
+      <button class="tab active" data-group="src">全部来源</button>
+      <button class="tab" data-group="src" data-source="sensor">环境告警</button>
+      <button class="tab" data-group="src" data-source="person">人员告警</button>
+
+      <span class="section-title" style="border:none;padding:0;margin-left:14px">处理状态</span>
+      <button class="tab active" data-group="st">全部</button>
+      <button class="tab" data-group="st" data-status="pending">待处理</button>
+      <button class="tab" data-group="st" data-status="processing">处理中</button>
+      <button class="tab" data-group="st" data-status="success">成功</button>
+      <button class="tab" data-group="st" data-status="failed">失败</button>
+
+      <span class="section-title" style="border:none;padding:0;margin-left:14px">上传状态</span>
+      <button class="tab active" data-group="up">全部</button>
+      <button class="tab" data-group="up" data-upload="success">上传成功</button>
+      <button class="tab" data-group="up" data-upload="pending">待上传</button>
+      <button class="tab" data-group="up" data-upload="failed">上传失败</button>
+      <span class="window-hint">失败任务可重试（X5 语义）</span>
+    </section>
+
+    <section class="notice err hidden" id="loadNotice"></section>
+
+    <section class="media-grid" id="mediaGrid" data-dv-frame></section>
+
+    <div class="pager">
+      <button id="prev" type="button" class="btn">‹ 上一页</button>
+      <span id="pageInfo">—</span>
+      <button id="next" type="button" class="btn">下一页 ›</button>
+    </div>
+  </main>
+
+  <!-- 播放遮罩（图片放大 / 视频播放） -->
+  <div id="lightbox" class="lightbox hidden">
+    <button type="button" class="lb-close" id="lbClose">×</button>
+    <div id="lbStage"></div>
+    <div class="lb-title" id="lbTitle"></div>
+  </div>
+
+  <script src="/static/nav.js"></script>
+  <script src="/static/ui.js"></script>
+  <script src="/static/vendor/dv-native/dv-native.js"></script>
+  <script src="/static/media.js"></script>
+</body>
+</html>

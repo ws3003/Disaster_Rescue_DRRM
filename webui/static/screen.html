@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM · 作战指挥大屏</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/screen.css">
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+  <!--
+    DRRM 作战指挥大屏（/screen）
+    - 依赖均本地 vendor：Vue2 + DataV(UMD) + ECharts，无需外网 CDN（树莓派单机部署）
+    - 数据全部复用现有接口：/api/observe(1s) /api/alerts /api/readings /api/system
+    - 由 dv-full-screen-container 按屏幕原生分辨率等比缩放，适配任意投屏分辨率
+  -->
+  <div class="drrm-screen" id="screenRoot"><div id="screenApp">
+    <dv-full-screen-container>
+      <div class="s-shell">
+        <div class="s-gridlines"></div>
+
+        <!-- 顶栏 -->
+        <header class="s-header">
+          <dv-decoration-5 class="s-hdec"></dv-decoration-5>
+          <div class="s-title-wrap">
+            <h1 class="s-title">灾害场景智能救援排序 · 作战指挥大屏</h1>
+            <div class="s-sub">D1 单机一体化 · D2 实时感知 · DRRM {{ version }}</div>
+          </div>
+          <dv-decoration-5 class="s-hdec s-hdec-r"></dv-decoration-5>
+          <div class="s-clock">
+            <span class="s-clock-time" id="clockTime">--:--:--</span>
+            <span class="s-clock-date" id="clockDate">----------</span>
+          </div>
+        </header>
+
+        <!-- 主体三栏 -->
+        <main class="s-grid">
+          <!-- 左：实时画面 + 人员状态分布 -->
+          <section class="s-col">
+            <dv-border-box-8 class="s-box s-box-video">
+              <div class="s-panel">
+                <div class="s-ptitle">实时感知画面 <span class="s-live">● LIVE</span></div>
+                <div class="s-video">
+                  <img class="s-stream" id="stream" src="/stream.mjpg"
+                       alt="实时感知画面"
+                       @load="onStreamLoad" @error="onStreamError">
+                  <div class="s-video-tip" v-show="streamErr">⛔ 实时流异常 · 自动重连中…</div>
+                </div>
+                <div class="s-pmeta">
+                  <span>帧源 <b>{{ srcLabel }}</b></span>
+                  <span>FPS <b>{{ fps }}</b></span>
+                  <span>帧 <b>{{ seq }}</b></span>
+                  <span>相机 <b class="s-cam" :class="camOn ? 's-ok' : 's-bad'">{{ camOn ? '在线' : '离线' }}</b></span>
+                  <span>时间 <b id="metaTs">--:--:--</b></span>
+                </div>
+              </div>
+            </dv-border-box-8>
+
+            <dv-border-box-10 class="s-box s-box-chart">
+              <div class="s-panel">
+                <div class="s-ptitle">人员状态分布</div>
+                <div id="stateChart" class="s-chart"></div>
+              </div>
+            </dv-border-box-10>
+          </section>
+
+          <!-- 中：统计数字墙 + 救援排序榜 + 高危通告 -->
+          <section class="s-col s-col-center">
+            <div class="s-stats">
+              <div class="s-stat">
+                <div class="s-stat-name">在场人员</div>
+                <dv-digital-flop :config="flopPeople" class="s-stat-num"></dv-digital-flop>
+              </div>
+              <div class="s-stat">
+                <div class="s-stat-name">高危人员</div>
+                <dv-digital-flop :config="flopHigh" class="s-stat-num"></dv-digital-flop>
+              </div>
+              <div class="s-stat">
+                <div class="s-stat-name">感知 FPS</div>
+                <dv-digital-flop :config="flopFps" class="s-stat-num"></dv-digital-flop>
+              </div>
+              <div class="s-stat">
+                <div class="s-stat-name">待处置告警</div>
+                <dv-digital-flop :config="flopWarn" class="s-stat-num"></dv-digital-flop>
+              </div>
+            </div>
+
+            <dv-border-box-11 class="s-box s-box-rank">
+              <div class="s-panel">
+                <div class="s-ptitle">救援优先排序 <span class="s-tag">TOP-5 · 风险分</span></div>
+                <dv-scroll-ranking-board :config="rankConfig" class="s-rank"></dv-scroll-ranking-board>
+              </div>
+            </dv-border-box-11>
+
+            <dv-decoration-7 class="s-danger">
+              <div class="s-danger-inner">⚠ 最新高危通告：{{ dangerText }}</div>
+            </dv-decoration-7>
+          </section>
+
+          <!-- 右：告警滚动 + 环境监测 -->
+          <section class="s-col">
+            <dv-border-box-8 class="s-box s-box-alerts">
+              <div class="s-panel">
+                <div class="s-ptitle">实时告警滚动</div>
+                <dv-scroll-board :config="alertBoard" class="s-alerts"></dv-scroll-board>
+              </div>
+            </dv-border-box-8>
+
+            <dv-border-box-13 class="s-box s-box-env">
+              <div class="s-panel">
+                <div class="s-ptitle">网格环境监测</div>
+                <div class="s-env">
+                  <div class="s-env-cell"><span>温度</span><b>{{ tempTxt }}</b></div>
+                  <div class="s-env-cell"><span>湿度</span><b>{{ humTxt }}</b></div>
+                  <div class="s-env-cell"><span>告警总数</span><b>{{ warnTotal }}</b></div>
+                  <div class="s-env-cell"><span>云边协同</span><b class="s-cloud">{{ cloudTxt }}</b></div>
+                </div>
+              </div>
+            </dv-border-box-13>
+          </section>
+        </main>
+
+        <!-- 底栏 -->
+        <footer class="s-footer">
+          <dv-decoration-6 class="s-foot-x"></dv-decoration-6>
+          <span class="s-foot-txt">{{ nowStr }}　·　数据源 {{ srcLabel }}　·　边缘安全链路. DRRM V0.1</span>
+          <dv-decoration-6 class="s-foot-x"></dv-decoration-6>
+        </footer>
+      </div>
+    </dv-full-screen-container>
+  </div>
+
+  <!-- 悬浮控制条（不进缩放容器） -->
+  <div class="s-float">
+    <button type="button" id="fsBtn" title="全屏 / 退出全屏">⛶ 全屏</button>
+    <button type="button" id="exitBtn" title="返回实时监控页">✕ 退出大屏</button>
+  </div>
+
+  <script src="/static/vendor/vue.min.js"></script>
+  <script src="/static/vendor/datav.min.js"></script>
+  <script src="/static/vendor/echarts.min.js"></script>
+  <script src="/static/screen.js"></script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DRRM WebUI · 实时监控</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/vendor/dv-native/dv-native.css">
+</head>
+<body>
+  <div id="navHost"></div>
+
+  <!-- 统一错误横幅（P1-4：接口异常 / 感知降级 → 顶部红条） -->
+  <div id="errBanner" class="err-banner hidden" role="alert"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">DRRM</span>
+      <div class="title-wrap">
+        <h1>灾害场景智能救援排序 · 实时监控</h1>
+        <div class="subtitle">D1 单机一体化 · D2 MJPEG 实时流 <code v1>v0.1</code></div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipSource">帧源 —</span>
+      <span class="chip" id="chipCamera">相机 <span class="dot off"></span></span>
+      <span class="chip" id="chipFps">FPS —</span>
+      <span class="chip" id="chipSeq">帧 0</span>
+      <button type="button" class="chip chip-btn" id="resetSeqBtn" title="将帧序号/成功帧计数归零（仅内存计数，不影响相机与任何数据）">↺ 帧归零</button>
+      <a class="chip chip-alert" id="chipAlerts" href="/alerts" title="近期高危人员告警数，点击进入告警中心">告警 0</a>
+      <span class="chip" id="chipCloud" title="云边协同状态">云端 —</span>
+      <span class="chip dim" id="chipUptime">up —</span>
+      <button type="button" class="chip chip-btn" id="soundBtn" title="新高危告警提示音 + 桌面通知（可开关）">🔔 提示音开</button>
+      <button type="button" class="chip chip-btn" id="bigScreenBtn" title="切换作战大屏布局（演示投屏）">🖥 大屏</button>
+      <button type="button" class="chip chip-btn" id="fsBtn" title="全屏 / 退出全屏（演示投屏）">⛶ 全屏</button>
+    </div>
+  </header>
+
+  <!-- 态势总览 hero 数字条（救授扫屏 3 秒可读：在场/倒地/挥手/高危/最高风险） -->
+  <section class="hero-strip" aria-label="态势总览">
+    <div class="hero-item"><span class="hero-num" id="heroPersons">0</span><span class="hero-label">在场</span></div>
+    <div class="hero-item"><span class="hero-num warn" id="heroFall">0</span><span class="hero-label">倒地</span></div>
+    <div class="hero-item"><span class="hero-num warn" id="heroWave">0</span><span class="hero-label">挥手求助</span></div>
+    <div class="hero-item"><span class="hero-num warn" id="heroHigh">0</span><span class="hero-label">高危</span></div>
+    <div class="hero-item"><span class="hero-num" id="heroMaxRisk">—</span><span class="hero-label">最高风险</span></div>
+  </section>
+
+  <main class="layout">
+    <!-- 左：实时画面（D2：<img> 直接播放 MJPEG） -->
+    <section class="stage">
+      <div class="screen" id="screen" data-dv-frame>
+        <img id="stream" alt="实时感知画面"
+             src="/stream.mjpg"
+             onload="onStreamLoad()"
+             onerror="onStreamError()">
+        <div class="overlay hidden" id="overlay">
+          <div class="spinner"></div>
+          <div class="overlay-msg" id="overlayMsg">连接实时流…</div>
+        </div>
+        <div class="badge-live hidden" id="badgeLive">● LIVE</div>
+        <div class="alerts-pop" id="alertsPop"></div>
+      </div>
+      <div class="stage-foot">
+        <span id="metaLine">—</span>
+      </div>
+    </section>
+
+    <!-- 右：结构化结果面板（/api/observe，1s 轮询） -->
+    <aside class="panel" data-dv-frame>
+      <div class="card">
+        <h2>救援行动看板 <span class="tag">Top-K</span></h2>
+        <div class="board-summary" id="boardSummary">扫描中…</div>
+        <div class="board-note">帧级快照 · 排序每帧重算（V0.2 时序追踪上线前，ID 为帧内编号，可能存在漂移）</div>
+        <ol id="rankingList" class="ranking">
+          <li class="empty"><span class="skeleton"></span></li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>人员明细 <span class="tag" id="personCount" data-dv-flop>0</span></h2>
+        <div class="table-x">
+        <table class="persons">
+          <thead>
+            <tr><th>#</th><th>状态</th><th>置信</th><th>风险</th><th>优先级</th></tr>
+          </thead>
+          <tbody id="personRows">
+            <tr class="empty-row"><td colspan="5"><span class="skeleton"></span></td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>系统状态</h2>
+        <table class="meta">
+          <tbody>
+            <tr><td>帧源</td><td id="mSource">—</td></tr>
+            <tr><td>相机</td><td id="mCamera">—</td></tr>
+            <tr><td>分辨率</td><td id="mRes">—</td></tr>
+            <tr><td>感知 FPS</td><td id="mFps">—</td></tr>
+            <tr><td>帧序号</td><td id="mSeq">—</td></tr>
+            <tr><td>时间</td><td id="mTs">—</td></tr>
+            <tr><td>状态</td><td id="mOk">—</td></tr>
+            <tr><td>错误</td><td id="mErr" class="err">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/static/nav.js"></script>
+  <script src="/static/ui.js"></script>
+  <script src="/static/vendor/dv-native/dv-native.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

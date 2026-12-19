@@ -1,0 +1,31 @@
+[Unit]
+Description=DRRM Raspberry Pi Local Web UI (D1 single-process: Camera+Perception+FastAPI)
+# 感知/摄像头就绪后网络不需要公网；但登录密码/webui 只在本机局域网，无需等待公网。
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+# [替换项] 必须使用实际项目根目录与虚拟环境解释器（同 disaster-edge.service.example）。
+WorkingDirectory=/home/pi/Disaster_Rescue_DRRM_V4.4_B
+ExecStart=/home/pi/Disaster_Rescue_DRRM_V4.4_B/venv/bin/python -u -B -m webui.server \
+    --config /home/pi/Disaster_Rescue_DRRM_V4.4_B/config/edge.yaml \
+    --pipeline-config /home/pi/Disaster_Rescue_DRRM_V4.4_B/config/config.yaml \
+    --host 0.0.0.0 --port 8081
+# 注意：开发树莓派上 8080 被系统 open_webui 服务占用，故 DRRM webui 固定用 8081
+#（与本机已实测通过的启动命令一致：--port 8081）。
+# 局域网弱口令：请用 Environment 注入或单独 env 文件；不要提交到 Git。
+#Environment=WEBUI_PASSWORD=change-me
+# EnvironmentFile 若使用，请放在项目外的 600 权限文件中（不要放仓库内）。
+#EnvironmentFile=/home/pi/.config/disaster-rescue/webui.env
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=40
+KillSignal=SIGTERM
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
