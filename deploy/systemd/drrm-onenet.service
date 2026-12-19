@@ -1,0 +1,18 @@
+[Unit]
+Description=DRRM OneNET temperature uploader
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/Disaster_Rescue_DRRM_V4.4_B
+ExecStart=/bin/bash /home/pi/start_onenet_upload.sh
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

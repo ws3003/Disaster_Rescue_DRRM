@@ -1,0 +1,21 @@
+[Unit]
+Description=DRRM Raspberry Pi WebUI (camera + perception + FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/Disaster_Rescue_DRRM_V4.4_B
+ExecStartPre=/bin/sleep 5
+ExecStart=/bin/bash /home/pi/Disaster_Rescue_DRRM_V4.4_B/start_webui.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=mixed
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
